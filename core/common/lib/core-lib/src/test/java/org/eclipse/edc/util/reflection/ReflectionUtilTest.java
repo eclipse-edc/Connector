@@ -73,6 +73,14 @@ class ReflectionUtilTest {
         }
 
         @Test
+        void getFieldValue_fromMap_whenKeyHasBracketsButNoIndex() {
+            var object = Map.of("key[x]", "value", "key[", "other");
+
+            assertThat((String) ReflectionUtil.getFieldValue("'key[x]'", object)).isEqualTo("value");
+            assertThat((String) ReflectionUtil.getFieldValue("'key['", object)).isEqualTo("other");
+        }
+
+        @Test
         void getFieldValue_whenParentExist() {
             var to = new TestObjectSubSubclass("test-desc", 1, "foobar");
             to.setAnotherObject(new AnotherObject("another-desc"));
