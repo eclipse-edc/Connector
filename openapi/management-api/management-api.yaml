@@ -6611,7 +6611,9 @@ components:
     DataPlaneInstance:
       required:
       - '@context'
+      - '@id'
       - '@type'
+      - url
       type: object
       properties:
         '@context':
@@ -6620,10 +6622,15 @@ components:
           type: string
         '@id':
           type: string
+        url:
+          type: string
+          format: uri
         properties:
           type: object
         state:
           type: string
+        stateTimestamp:
+          type: integer
         allowedSourceTypes:
           type: array
           items:
