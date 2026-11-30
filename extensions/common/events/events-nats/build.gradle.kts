@@ -19,6 +19,7 @@ plugins {
 
 dependencies {
     api(project(":spi:core-spi"))
+    implementation(project(":core:common:lib:core-lib"))
     implementation(libs.nats)
     implementation(libs.cloudEvents)
     implementation(libs.cloudEvents.json)
