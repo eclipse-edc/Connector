@@ -9,6 +9,389 @@ info:
 servers:
 - url: /
 paths:
+  /v5/participants/{participantContextId}/assets:
+    put:
+      tags:
+      - Asset v5
+      description: "Updates an asset with the given ID if it exists. If the asset\
+        \ is not found, no further action is taken. DANGER ZONE: Note that updating\
+        \ assets can have unexpected results, especially for contract offers that\
+        \ have been sent out or are ongoing in contract negotiations."
+      operationId: updateAssetV5
+      parameters:
+      - name: participantContextId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/asset-schema"
+      responses:
+        "204":
+          description: Asset was updated successfully
+        "400":
+          description: "Request was malformed, e.g. id was null"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+        "404":
+          description: "Asset could not be updated, because it does not exist."
+    post:
+      tags:
+      - Asset v5
+      description: Creates a new asset together with a data address
+      operationId: createAssetV5
+      parameters:
+      - name: participantContextId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/asset-schema"
+      responses:
+        "200":
+          description: Asset was created successfully. Returns the asset Id and created
+            timestamp
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/id-response-schema"
+        "400":
+          description: Request body was malformed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+        "409":
+          description: "Could not create asset, because an asset with that ID already\
+            \ exists"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+  /v5/participants/{participantContextId}/assets/request:
+    post:
+      tags:
+      - Asset v5
+      description: Request all assets according to a particular query
+      operationId: queryAssetsV5
+      parameters:
+      - name: participantContextId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/query-spec-schema"
+      responses:
+        "200":
+          description: The assets matching the query
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/asset-schema"
+        "400":
+          description: Request body was malformed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+  /v5/participants/{participantContextId}/assets/{assetId}:
+    delete:
+      tags:
+      - Asset v5
+      description: "Removes an asset with the given ID if possible. Deleting an asset\
+        \ is only possible if that asset is not yet referenced by a contract agreement,\
+        \ in which case an error is returned. DANGER ZONE: Note that deleting assets\
+        \ can have unexpected results, especially for contract offers that have been\
+        \ sent out or ongoing or contract negotiations."
+      operationId: removeAssetV5
+      parameters:
+      - name: participantContextId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      - name: assetId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Asset was deleted successfully
+        "400":
+          description: "Request was malformed, e.g. id was null"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+        "404":
+          description: An asset with the given ID does not exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+        "409":
+          description: "The asset cannot be deleted, because it is referenced by a\
+            \ contract agreement"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+  /v5/participants/{participantContextId}/assets/{id}:
+    get:
+      tags:
+      - Asset v5
+      description: Gets an asset with the given ID
+      operationId: getAssetV5
+      parameters:
+      - name: participantContextId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The asset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/asset-schema"
+        "400":
+          description: "Request was malformed, e.g. id was null"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+        "404":
+          description: An asset with the given ID does not exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+  /v4/assets:
+    put:
+      tags:
+      - Asset v4
+      description: "Updates an asset with the given ID if it exists. If the asset\
+        \ is not found, no further action is taken. DANGER ZONE: Note that updating\
+        \ assets can have unexpected results, especially for contract offers that\
+        \ have been sent out or are ongoing in contract negotiations."
+      operationId: updateAssetV4
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/asset-schema"
+      responses:
+        "204":
+          description: Asset was updated successfully
+        "400":
+          description: "Request was malformed, e.g. id was null"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
+        "404":
+          description: "Asset could not be updated, because it does not exist."
+    post:
+      tags:
+      - Asset v4
+      description: Creates a new asset together with a data address
+      operationId: createAssetV4
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/asset-schema"
+      responses:
+        "200":
+          description: Asset was created successfully. Returns the asset Id and created
+            timestamp
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/id-response-schema"
+        "400":
+          description: Request body was malformed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
+        "409":
+          description: "Could not create asset, because an asset with that ID already\
+            \ exists"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
+  /v4/assets/request:
+    post:
+      tags:
+      - Asset v4
+      description: Request all assets according to a particular query
+      operationId: requestAssetsV4
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/query-spec-schema"
+      responses:
+        "200":
+          description: The assets matching the query
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/asset-schema"
+        "400":
+          description: Request body was malformed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
+  /v4/assets/{id}:
+    get:
+      tags:
+      - Asset v4
+      description: Gets an asset with the given ID
+      operationId: getAssetV4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The asset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/asset-schema"
+        "400":
+          description: "Request was malformed, e.g. id was null"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
+        "404":
+          description: An asset with the given ID does not exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
+    delete:
+      tags:
+      - Asset v4
+      description: "Removes an asset with the given ID if possible. Deleting an asset\
+        \ is only possible if that asset is not yet referenced by a contract agreement,\
+        \ in which case an error is returned. DANGER ZONE: Note that deleting assets\
+        \ can have unexpected results, especially for contract offers that have been\
+        \ sent out or ongoing or contract negotiations."
+      operationId: removeAssetV4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Asset was deleted successfully
+        "400":
+          description: "Request was malformed, e.g. id was null"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
+        "404":
+          description: An asset with the given ID does not exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
+        "409":
+          description: "The asset cannot be deleted, because it is referenced by a\
+            \ contract agreement"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/api-error-schema"
   /v5/participants/{participantContextId}/catalog/dataset/request:
     post:
       tags:
@@ -5254,6 +5637,39 @@ paths:
                   $ref: "#/components/schemas/api-error-schema"
 components:
   schemas:
+    ApiErrorDetail:
+      type: object
+      properties:
+        invalidValue:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
+        type:
+          type: string
+      example:
+        message: error message
+        type: ErrorType
+        path: object.error.path
+        invalidValue: this value is not valid
+    JsonArray:
+      type: array
+      properties:
+        empty:
+          type: boolean
+        valueType:
+          type: string
+          enum:
+          - ARRAY
+          - OBJECT
+          - STRING
+          - NUMBER
+          - "TRUE"
+          - "FALSE"
+          - "NULL"
+      items:
+        $ref: "#/components/schemas/JsonValue"
     JsonObject:
       type: object
       properties:
@@ -5284,6 +5700,166 @@ components:
           - "TRUE"
           - "FALSE"
           - "NULL"
+    asset-schema:
+      title: AssetSchema
+      type: object
+      allOf:
+      - $ref: "#/components/schemas/Asset"
+    Asset:
+      required:
+      - '@context'
+      - '@type'
+      - properties
+      type: object
+      properties:
+        '@context':
+          $ref: "#/components/schemas/context-schema"
+        '@type':
+          type: string
+        '@id':
+          type: string
+        properties:
+          type: object
+          properties:
+            conformsTo:
+              type: string
+          example:
+            key: value
+        privateProperties:
+          type: object
+          example:
+            privateKey: privateValue
+        dataplaneMetadata:
+          $ref: "#/components/schemas/dataplane-metadata-schema"
+    context-schema:
+      title: ContextSchema
+      type: array
+      items:
+        type: string
+    ContextSchema:
+      type: array
+      items:
+        type: array
+        items:
+          type: string
+    dataplane-metadata-schema:
+      title: DataplaneMetadataSchema
+      type: object
+      allOf:
+      - $ref: "#/components/schemas/DataplaneMetadata"
+    DataplaneMetadata:
+      required:
+      - '@type'
+      type: object
+      properties:
+        '@type':
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        properties:
+          type: object
+          example:
+            key: value
+        profiles:
+          type: array
+          items:
+            type: string
+    id-response-schema:
+      title: IdResponseSchema
+      type: object
+      allOf:
+      - $ref: "#/components/schemas/IdResponse"
+    IdResponse:
+      required:
+      - '@context'
+      - '@id'
+      - '@type'
+      - createdAt
+      type: object
+      properties:
+        '@context':
+          $ref: "#/components/schemas/context-schema"
+        '@type':
+          type: string
+        '@id':
+          type: string
+        createdAt:
+          type: number
+    query-spec-schema:
+      title: QuerySpecSchema
+      type: object
+      allOf:
+      - $ref: "#/components/schemas/QuerySpecRoot"
+    QuerySpecRoot:
+      required:
+      - '@context'
+      - '@type'
+      type: object
+      allOf:
+      - properties:
+          '@context':
+            $ref: "#/components/schemas/context-schema"
+      - $ref: "#/components/schemas/QuerySpec"
+    QuerySpec:
+      required:
+      - '@type'
+      type: object
+      properties:
+        '@type':
+          type: string
+        offset:
+          minimum: 0
+          type: integer
+        limit:
+          minimum: 1
+          type: integer
+        sortField:
+          type: string
+        sortOrder:
+          type: string
+          enum:
+          - ASC
+          - DESC
+        filterExpression:
+          type: array
+          items:
+            $ref: "#/components/schemas/Criterion"
+    Criterion:
+      required:
+      - '@type'
+      - operandLeft
+      - operandRight
+      - operator
+      type: object
+      properties:
+        '@type':
+          type: string
+        operandLeft:
+          type: string
+        operandRight: {}
+        operator:
+          type: string
+    api-error-schema:
+      title: ApiErrorSchema
+      type: object
+      allOf:
+      - $ref: "#/components/schemas/ApiError"
+    ApiError:
+      required:
+      - message
+      - type
+      type: object
+      properties:
+        message:
+          type: string
+        type:
+          type: string
+        path:
+          type: string
+        invalidValue:
+          type: string
     catalog-request-schema:
       title: CatalogRequestSchema
       type: object
@@ -5328,56 +5904,6 @@ components:
         not:
           required:
           - protocol
-    context-schema:
-      title: ContextSchema
-      type: array
-      items:
-        type: string
-    ContextSchema:
-      type: array
-      items:
-        type: array
-        items:
-          type: string
-    QuerySpec:
-      required:
-      - '@type'
-      type: object
-      properties:
-        '@type':
-          type: string
-        offset:
-          minimum: 0
-          type: integer
-        limit:
-          minimum: 1
-          type: integer
-        sortField:
-          type: string
-        sortOrder:
-          type: string
-          enum:
-          - ASC
-          - DESC
-        filterExpression:
-          type: array
-          items:
-            $ref: "#/components/schemas/Criterion"
-    Criterion:
-      required:
-      - '@type'
-      - operandLeft
-      - operandRight
-      - operator
-      type: object
-      properties:
-        '@type':
-          type: string
-        operandLeft:
-          type: string
-        operandRight: {}
-        operator:
-          type: string
     dataset-schema:
       title: DatasetSchema
       type: object
@@ -5652,23 +6178,6 @@ components:
       - not:
           required:
           - hasPolicy
-    JsonArray:
-      type: array
-      properties:
-        empty:
-          type: boolean
-        valueType:
-          type: string
-          enum:
-          - ARRAY
-          - OBJECT
-          - STRING
-          - NUMBER
-          - "TRUE"
-          - "FALSE"
-          - "NULL"
-      items:
-        $ref: "#/components/schemas/JsonValue"
     cel-expression-schema:
       title: CelExpressionSchema
       type: object
@@ -5724,40 +6233,6 @@ components:
             - IS_ALL_OF
             - IS_ANY_OF
             - IS_NONE_OF
-    api-error-schema:
-      title: ApiErrorSchema
-      type: object
-      allOf:
-      - $ref: "#/components/schemas/ApiError"
-    ApiError:
-      required:
-      - message
-      - type
-      type: object
-      properties:
-        message:
-          type: string
-        type:
-          type: string
-        path:
-          type: string
-        invalidValue:
-          type: string
-    query-spec-schema:
-      title: QuerySpecSchema
-      type: object
-      allOf:
-      - $ref: "#/components/schemas/QuerySpecRoot"
-    QuerySpecRoot:
-      required:
-      - '@context'
-      - '@type'
-      type: object
-      allOf:
-      - properties:
-          '@context':
-            $ref: "#/components/schemas/context-schema"
-      - $ref: "#/components/schemas/QuerySpec"
     cel-expression-test-request-schema:
       title: CelExpressionTestRequestSchema
       type: object
@@ -5897,27 +6372,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Criterion"
-    id-response-schema:
-      title: IdResponseSchema
-      type: object
-      allOf:
-      - $ref: "#/components/schemas/IdResponse"
-    IdResponse:
-      required:
-      - '@context'
-      - '@id'
-      - '@type'
-      - createdAt
-      type: object
-      properties:
-        '@context':
-          $ref: "#/components/schemas/context-schema"
-        '@type':
-          type: string
-        '@id':
-          type: string
-        createdAt:
-          type: number
     contract-request-schema:
       title: ContractRequestSchema
       type: object
@@ -6149,22 +6603,6 @@ components:
           type: string
         reason:
           type: string
-    ApiErrorDetail:
-      type: object
-      properties:
-        invalidValue:
-          type: string
-        message:
-          type: string
-        path:
-          type: string
-        type:
-          type: string
-      example:
-        message: error message
-        type: ErrorType
-        path: object.error.path
-        invalidValue: this value is not valid
     dataplane-instance-schema:
       title: DataPlaneInstanceSchema
       type: object
@@ -6915,30 +7353,6 @@ components:
         not:
           required:
           - protocol
-    dataplane-metadata-schema:
-      title: DataplaneMetadataSchema
-      type: object
-      allOf:
-      - $ref: "#/components/schemas/DataplaneMetadata"
-    DataplaneMetadata:
-      required:
-      - '@type'
-      type: object
-      properties:
-        '@type':
-          type: string
-        labels:
-          type: array
-          items:
-            type: string
-        properties:
-          type: object
-          example:
-            key: value
-        profiles:
-          type: array
-          items:
-            type: string
     transfer-process-schema:
       title: TransferProcessSchema
       type: object
