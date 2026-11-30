@@ -19,8 +19,10 @@ import org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIdCompatibili
 import org.eclipse.edc.connector.controlplane.contract.spi.types.offer.ContractDefinition;
 import org.eclipse.edc.spi.query.Criterion;
 import org.eclipse.edc.spi.query.CriterionOperatorRegistry;
+import org.eclipse.edc.spi.query.PropertyLookup;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,24 +37,36 @@ import static org.eclipse.edc.spi.query.CriterionOperatorRegistry.IN;
 /**
  * Finds the contract definitions whose assets selector matches an asset, for one catalog request.
  * <p>
- * The selector predicates are built once. Definitions that select assets by their ids ({@code id = <asset id>} or
+ * The selector criteria are compiled once. Definitions that select assets by their ids ({@code id = <asset id>} or
  * {@code id in [<asset ids>]}), the common case, are indexed by those ids, so an asset is only tested against the
  * definitions indexed under its id and the ones that are not indexed, instead of against all of them. The candidates
- * are still tested with their predicates, so the result is the same as testing every definition.
+ * are still tested with their criteria, so the result is the same as testing every definition.
+ * <p>
+ * When the registry exposes its {@link CriterionOperatorRegistry#propertyLookup() property lookup}, the property a
+ * criterion refers to is resolved at most once per asset and left operand, and every criterion on that property is
+ * tested against the resolved value with the predicate of its operator. Many definitions that select by the same
+ * property (e.g. one per {@code dct:type}) then cost one lookup per asset instead of one per definition. Otherwise, the
+ * criteria are tested with the predicates of {@link CriterionOperatorRegistry#toPredicate}.
  */
 class ContractDefinitionMatcher {
 
+    private static final Object UNRESOLVED = new Object();
+
     private final List<ContractDefinition> definitions;
-    private final List<Predicate<Asset>> predicates;
+    private final List<List<CompiledCriterion>> selectors;
+    private final PropertyLookup propertyLookup;
+    private final List<String> propertyKeys = new ArrayList<>();
     private final Map<String, List<Integer>> indexedByAssetId = new HashMap<>();
     private final List<Integer> notIndexed = new ArrayList<>();
 
     ContractDefinitionMatcher(List<ContractDefinition> definitions, CriterionOperatorRegistry criterionOperatorRegistry) {
         this.definitions = definitions;
-        this.predicates = definitions.stream()
+        this.propertyLookup = criterionOperatorRegistry.propertyLookup().orElse(null);
+        var keyIndexes = new HashMap<String, Integer>();
+        this.selectors = definitions.stream()
                 .map(definition -> definition.getAssetsSelector().stream()
-                        .map(criterionOperatorRegistry::<Asset>toPredicate)
-                        .reduce(x -> true, Predicate::and))
+                        .map(criterion -> compile(criterion, criterionOperatorRegistry, keyIndexes))
+                        .toList())
                 .toList();
 
         for (var i = 0; i < definitions.size(); i++) {
@@ -84,12 +98,79 @@ class ContractDefinitionMatcher {
 
     private List<ContractDefinition> matching(Asset asset, List<Integer> candidates) {
         var result = new ArrayList<ContractDefinition>();
+        var properties = new AssetProperties(asset);
         for (var i : candidates) {
-            if (predicates.get(i).test(asset)) {
+            if (matches(selectors.get(i), properties)) {
                 result.add(definitions.get(i));
             }
         }
         return result;
+    }
+
+    /**
+     * Whether every criterion matches, tested in their order and stopping at the first that does not, like the
+     * conjunction of their predicates.
+     */
+    private static boolean matches(List<CompiledCriterion> selector, AssetProperties properties) {
+        for (var criterion : selector) {
+            if (!criterion.test(properties)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Compiles a criterion. {@link CriterionOperatorRegistry#toPredicate} is always called, so that an unsupported
+     * operator fails here as before. Its predicate is used when the property cannot be resolved through the registry's
+     * property lookup: when the registry does not expose one, or the left operand is not a {@code String}.
+     */
+    private CompiledCriterion compile(Criterion criterion, CriterionOperatorRegistry registry, Map<String, Integer> keyIndexes) {
+        Predicate<Asset> predicate = registry.toPredicate(criterion);
+        var operator = registry.get(criterion.getOperator());
+        if (propertyLookup == null || operator == null || !(criterion.getOperandLeft() instanceof String key)) {
+            return properties -> predicate.test(properties.asset);
+        }
+        var keyIndex = keyIndexes.computeIfAbsent(key, k -> {
+            propertyKeys.add(k);
+            return propertyKeys.size() - 1;
+        });
+        var operatorPredicate = operator.predicate();
+        var operandRight = criterion.getOperandRight();
+        return properties -> {
+            var property = properties.get(keyIndex);
+            return property != null && operatorPredicate.test(property, operandRight);
+        };
+    }
+
+    @FunctionalInterface
+    private interface CompiledCriterion {
+        boolean test(AssetProperties properties);
+    }
+
+    /**
+     * The properties of one asset, resolved on first use and then reused by every criterion with the same left operand.
+     */
+    private final class AssetProperties {
+        private final Asset asset;
+        private Object[] values;
+
+        private AssetProperties(Asset asset) {
+            this.asset = asset;
+        }
+
+        private Object get(int keyIndex) {
+            if (values == null) {
+                values = new Object[propertyKeys.size()];
+                Arrays.fill(values, UNRESOLVED);
+            }
+            var value = values[keyIndex];
+            if (value == UNRESOLVED) {
+                value = propertyLookup.getProperty(propertyKeys.get(keyIndex), asset);
+                values[keyIndex] = value;
+            }
+            return value;
+        }
     }
 
     /**

@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Predicate;
 
 import static java.lang.String.format;
@@ -76,11 +76,7 @@ public class CriterionOperatorRegistryImpl implements CriterionOperatorRegistry 
 
             var operandLeft = (String) criterion.getOperandLeft();
 
-            var property = propertyLookups.stream()
-                    .map(it -> it.getProperty(operandLeft, t))
-                    .filter(Objects::nonNull)
-                    .findFirst()
-                    .orElse(null);
+            var property = getProperty(operandLeft, t);
 
             if (property == null) {
                 return false;
@@ -94,6 +90,27 @@ public class CriterionOperatorRegistryImpl implements CriterionOperatorRegistry 
     @Override
     public CriterionOperator get(String representation) {
         return operators.get(representation.toLowerCase());
+    }
+
+    /**
+     * The chain of registered property lookups, which {@link #toPredicate(Criterion)} uses.
+     */
+    @Override
+    public Optional<PropertyLookup> propertyLookup() {
+        return Optional.of(this::getProperty);
+    }
+
+    /**
+     * The first non-null property returned by the registered lookups, in the order they are called.
+     */
+    private Object getProperty(String key, Object object) {
+        for (var propertyLookup : propertyLookups) {
+            var property = propertyLookup.getProperty(key, object);
+            if (property != null) {
+                return property;
+            }
+        }
+        return null;
     }
 
 }
