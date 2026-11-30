@@ -70,7 +70,13 @@ public class ReflectionUtil {
             var openingBracketIx = name.indexOf(OPENING_BRACKET);
             var closingBracketIx = name.indexOf(CLOSING_BRACKET);
             var propName = name.substring(0, openingBracketIx);
-            var arrayIndex = Integer.parseInt(name.substring(openingBracketIx + 1, closingBracketIx));
+            int arrayIndex;
+            try {
+                arrayIndex = Integer.parseInt(name.substring(openingBracketIx + 1, closingBracketIx));
+            } catch (NumberFormatException e) {
+                // e.g. "a[x][0]", whose first brackets hold no index, or an index above Integer.MAX_VALUE
+                throw new ReflectionException(e);
+            }
             var iterableObject = (List) getFieldValue("'%s'".formatted(propName), object);
             return (T) iterableObject.get(arrayIndex);
         } else if (object instanceof Map<?, ?> map) {
