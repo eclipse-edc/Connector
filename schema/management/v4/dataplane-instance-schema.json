@@ -22,11 +22,18 @@
         "@id": {
           "type": "string"
         },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
         "properties": {
           "type": "object"
         },
         "state": {
           "type": "string"
+        },
+        "stateTimestamp": {
+          "type": "integer"
         },
         "allowedSourceTypes": {
           "type": "array",
@@ -49,7 +56,9 @@
       },
       "required": [
         "@context",
-        "@type"
+        "@type",
+        "@id",
+        "url"
       ]
     }
   }
