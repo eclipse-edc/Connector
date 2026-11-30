@@ -45,7 +45,7 @@ public class DataPlaneInstance extends Entity implements ParticipantResource {
 
     public static final String DATAPLANE_INSTANCE_TYPE_TERM = "DataPlaneInstance";
     public static final String DATAPLANE_INSTANCE_TYPE = EDC_NAMESPACE + DATAPLANE_INSTANCE_TYPE_TERM;
-    @Deprecated(since = "1.0.0")
+    @Deprecated(since = "management-api:v4")
     public static final String LAST_ACTIVE = EDC_NAMESPACE + "lastActive";
     public static final String URL = EDC_NAMESPACE + "url";
     public static final String PROPERTIES = EDC_NAMESPACE + "properties";
