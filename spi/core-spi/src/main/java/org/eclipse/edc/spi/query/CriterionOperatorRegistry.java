@@ -14,6 +14,7 @@
 
 package org.eclipse.edc.spi.query;
 
+import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
@@ -64,4 +65,22 @@ public interface CriterionOperatorRegistry {
      * @return the criterion operator, null if it does not exist.
      */
     CriterionOperator get(String representation);
+
+    /**
+     * The property lookup that the predicates of {@link #toPredicate(Criterion)} use, for callers that test many
+     * criteria with the same left operand against the same object and want to resolve that property only once.
+     * <p>
+     * When present, a predicate built by {@link #toPredicate(Criterion)} for a criterion with a {@code String} left
+     * operand is equivalent to: resolve the property with {@code propertyLookup().getProperty(operandLeft, object)},
+     * return {@code false} if it is {@code null}, otherwise test it against the right operand with the predicate of
+     * the operator that {@code get(operator)} returned when the predicate was built. A caller may resolve the property
+     * once per object and left operand and reuse the result for all its criteria, so the registered property lookups
+     * are expected to return the same value for the same key and object.
+     *
+     * @return the property lookup, or empty if the predicates of this registry are not built that way, in which case
+     *         only {@link #toPredicate(Criterion)} can be used.
+     */
+    default Optional<PropertyLookup> propertyLookup() {
+        return Optional.empty();
+    }
 }

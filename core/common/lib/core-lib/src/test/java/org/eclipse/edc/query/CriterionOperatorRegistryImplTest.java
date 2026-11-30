@@ -110,4 +110,28 @@ class CriterionOperatorRegistryImplTest {
         }
     }
 
+    @Nested
+    class PropertyLookupOfRegistry {
+
+        @Test
+        void shouldReturnFirstNonNullProperty_lastRegisteredLookupFirst() {
+            registry.registerPropertyLookup((key, object) -> "firstOne");
+            registry.registerPropertyLookup((key, object) -> null);
+            registry.registerPropertyLookup((key, object) -> "key".equals(key) ? "thirdOne" : null);
+
+            var propertyLookup = registry.propertyLookup();
+
+            assertThat(propertyLookup).isPresent();
+            assertThat(propertyLookup.get().getProperty("key", "any")).isEqualTo("thirdOne");
+            assertThat(propertyLookup.get().getProperty("other", "any")).isEqualTo("firstOne");
+        }
+
+        @Test
+        void shouldReturnNull_whenNoLookupFindsTheProperty() {
+            registry.registerPropertyLookup((key, object) -> null);
+
+            assertThat(registry.propertyLookup()).hasValueSatisfying(lookup -> assertThat(lookup.getProperty("key", "any")).isNull());
+        }
+    }
+
 }
