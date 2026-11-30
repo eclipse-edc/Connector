@@ -34,6 +34,7 @@ import java.time.Clock;
 
 import static org.eclipse.edc.controlplane.StateMachineFeature.FEATURE_KEY;
 import static org.eclipse.edc.controlplane.StateMachineFeature.TASK;
+import static org.eclipse.edc.nats.NatsFunctions.connectionOptions;
 
 @Extension(value = NegotiationTaskNatsPublisherExtension.NAME, featureKey = FEATURE_KEY, featureValue = TASK)
 public class NegotiationTaskNatsPublisherExtension implements ServiceExtension {
@@ -84,8 +85,7 @@ public class NegotiationTaskNatsPublisherExtension implements ServiceExtension {
 
     private void registerPublisher(String natsUrl, String subjectPrefix) {
         try {
-            var builder = authenticationOptions != null ? new Options.Builder(authenticationOptions) : new Options.Builder();
-            connection = Nats.connect(builder.server(natsUrl).build());
+            connection = Nats.connect(connectionOptions(natsUrl, authenticationOptions).build());
             var js = connection.jetStream();
             var publisher = new NatsTaskPublisher(subjectPrefix, ContractNegotiationTaskPayload.class, js, monitor, () -> typeManager.getMapper());
 

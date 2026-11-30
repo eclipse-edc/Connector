@@ -40,6 +40,7 @@ import java.io.IOException;
 import java.time.Duration;
 
 import static org.eclipse.edc.event.nats.NatsPublishingExtension.NAME;
+import static org.eclipse.edc.nats.NatsFunctions.connectionOptions;
 
 @Extension(value = NAME, featureKey = NatsPublishingExtension.FEATURE_KEY, featureValue = NatsPublishingExtension.FEATURE_VALUE)
 public class NatsPublishingExtension implements ServiceExtension {
@@ -61,7 +62,8 @@ public class NatsPublishingExtension implements ServiceExtension {
     @Inject
     private Monitor monitor;
 
-    // authentication options can be contributed from the outside. Note that the 'server' will be overwritten!
+    // authentication options can be contributed from the outside. Only their authentication and TLS settings are used,
+    // the server is always the configured one
     @Inject(required = false)
     private Options authenticationOptions;
 
@@ -95,10 +97,7 @@ public class NatsPublishingExtension implements ServiceExtension {
 
     @Override
     public void initialize(ServiceExtensionContext context) {
-        var builder = authenticationOptions != null ? new Options.Builder(authenticationOptions) : new Options.Builder();
-
-        var optionsBuilder = builder
-                .server(natsConfig.natsUrl)
+        var optionsBuilder = connectionOptions(natsConfig.natsUrl, authenticationOptions)
                 .maxReconnects(-1)
                 .reconnectWait(Duration.ofSeconds(1))
                 .maxPingsOut(5)

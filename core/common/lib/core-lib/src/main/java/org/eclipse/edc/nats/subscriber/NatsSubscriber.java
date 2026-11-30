@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
+import static org.eclipse.edc.nats.NatsFunctions.connectionOptions;
 import static org.eclipse.edc.nats.NatsFunctions.createConsumer;
 import static org.eclipse.edc.nats.NatsFunctions.createStream;
 
@@ -160,8 +161,7 @@ public abstract class NatsSubscriber {
     private Connection getOrCreateConnection() {
         if (connection == null) {
             try {
-                var builder = authenticationOptions != null ? new Options.Builder(authenticationOptions) : new Options.Builder();
-                connection = Nats.connect(builder.server(url).build());
+                connection = Nats.connect(connectionOptions(url, authenticationOptions).build());
             } catch (Exception e) {
                 throw new RuntimeException("Failed to create NATS connection", e);
             }
