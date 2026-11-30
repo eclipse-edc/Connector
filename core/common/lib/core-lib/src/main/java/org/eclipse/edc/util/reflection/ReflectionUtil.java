@@ -23,10 +23,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 public class ReflectionUtil {
 
-    private static final String ARRAY_INDEXER_REGEX = ".*\\[([0-9])+\\]";
+    private static final Pattern ARRAY_INDEXER = Pattern.compile(".*\\[([0-9])+\\]");
     private static final String OPENING_BRACKET = "[";
     private static final String CLOSING_BRACKET = "]";
 
@@ -61,21 +62,29 @@ public class ReflectionUtil {
             }
             var rest = path.stream().skip(1).toList();
             return getFieldValue(rest, nested);
-        } else if (first.toString().matches(ARRAY_INDEXER_REGEX)) { //array indexer
-            var openingBracketIx = first.toString().indexOf(OPENING_BRACKET);
-            var closingBracketIx = first.toString().indexOf(CLOSING_BRACKET);
-            var propName = first.toString().substring(0, openingBracketIx);
-            var arrayIndex = Integer.parseInt(first.toString().substring(openingBracketIx + 1, closingBracketIx));
+        }
+
+        var name = first.toString();
+        // the endsWith check avoids running the regex for every lookup of a plain name
+        if (name.endsWith(CLOSING_BRACKET) && ARRAY_INDEXER.matcher(name).matches()) { //array indexer
+            var openingBracketIx = name.indexOf(OPENING_BRACKET);
+            var closingBracketIx = name.indexOf(CLOSING_BRACKET);
+            var propName = name.substring(0, openingBracketIx);
+            int arrayIndex;
+            try {
+                arrayIndex = Integer.parseInt(name.substring(openingBracketIx + 1, closingBracketIx));
+            } catch (NumberFormatException e) {
+                // e.g. "a[x][0]", whose first brackets hold no index, or an index above Integer.MAX_VALUE
+                throw new ReflectionException(e);
+            }
             var iterableObject = (List) getFieldValue("'%s'".formatted(propName), object);
             return (T) iterableObject.get(arrayIndex);
+        } else if (object instanceof Map<?, ?> map) {
+            return (T) map.get(name);
+        } else if (object instanceof List<?> list) {
+            return (T) list.stream().filter(Objects::nonNull).map(it -> getRecursiveValue(name, it)).toList();
         } else {
-            if (object instanceof Map<?, ?> map) {
-                return (T) map.get(first.toString());
-            } else if (object instanceof List<?> list) {
-                return (T) list.stream().filter(Objects::nonNull).map(it -> getRecursiveValue(first.toString(), it)).toList();
-            } else {
-                return getRecursiveValue(first.toString(), object);
-            }
+            return getRecursiveValue(name, object);
         }
     }
 
