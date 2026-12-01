@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.fail;
 @Testcontainers
 public abstract class DspTckDockerTest {
 
-    private static final GenericContainer<?> TCK_CONTAINER = new TckContainer<>("eclipsedataspacetck/dsp-tck-runtime:1.0.0-RC6");
+    private static final GenericContainer<?> TCK_CONTAINER = new TckContainer<>("eclipsedataspacetck/dsp-tck-runtime:1.0.3");
 
     protected static Config runtimeConfiguration() {
         return ConfigFactory.fromMap(new HashMap<>() {
@@ -105,17 +105,16 @@ public abstract class DspTckDockerTest {
 
     public static class PostgresTest extends DspTckDockerTest {
 
+        static final String CONNECTOR_UNDER_TEST = "CUT";
+
         @Order(0)
         @RegisterExtension
         static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension();
-        private static final String CONNECTOR_UNDER_TEST = "CUT";
-
         @Order(1)
         @RegisterExtension
         static final BeforeAllCallback CREATE_DATABASES = context -> {
             POSTGRESQL_EXTENSION.createDatabase(CONNECTOR_UNDER_TEST.toLowerCase());
         };
-
         @RegisterExtension
         static RuntimeExtension runtime = ComponentRuntimeExtension.Builder.newInstance()
                 .name("CUT")
