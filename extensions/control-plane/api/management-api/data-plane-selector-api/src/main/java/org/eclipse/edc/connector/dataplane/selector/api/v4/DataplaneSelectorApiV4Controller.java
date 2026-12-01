@@ -53,7 +53,7 @@ public class DataplaneSelectorApiV4Controller implements DataplaneSelectorApiV4 
     public JsonArray getAllDataPlaneInstancesV4() {
         var participantContext = participantContextSupplier.get()
                 .orElseThrow(exceptionMapper(ParticipantContext.class));
-        var instances = selectionService.search(queryByParticipantContextId(participantContext.getId()).build())
+        var instances = selectionService.search(queryByParticipantContextId(participantContext.getId()).limit(Integer.MAX_VALUE).build())
                 .orElseThrow(exceptionMapper(DataPlaneInstance.class));
         return instances.stream()
                 .map(i -> transformerRegistry.transform(i, JsonObject.class))
