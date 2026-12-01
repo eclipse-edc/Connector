@@ -24,6 +24,7 @@ import org.eclipse.edc.connector.controlplane.catalog.spi.DataService;
 import org.eclipse.edc.connector.controlplane.catalog.spi.Dataset;
 import org.eclipse.edc.connector.controlplane.catalog.spi.Distribution;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolRemoteMessageDispatcher;
+import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolResponse;
 import org.eclipse.edc.crawler.spi.TargetNode;
 import org.eclipse.edc.crawler.spi.TargetNodeDirectory;
 import org.eclipse.edc.json.JsonMapperFactory;
@@ -131,7 +132,7 @@ public class ControlPlaneCrawlerComponentTest {
 
     @BeforeEach
     void setUp(RuntimeExtension extension) {
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(failedFuture(new EdcException("mock hasn't been programmed yet")));
         extension.registerServiceMock(ProtocolRemoteMessageDispatcher.class, dispatcher);
     }
@@ -139,7 +140,7 @@ public class ControlPlaneCrawlerComponentTest {
     @Test
     @DisplayName("Verify crawler inside control plane: crawl single target, no results")
     void crawlSingle_noResults(TypeTransformerRegistry ttr, TargetNodeDirectory directory, JsonLd jsonLd) {
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(emptyCatalog(toBytes(ttr)));
 
         directory.insert(targetNode());
@@ -154,7 +155,7 @@ public class ControlPlaneCrawlerComponentTest {
     @Test
     @DisplayName("Verify crawler inside control plane: crawl single target, yields results")
     void crawlSingle_withResults(TypeTransformerRegistry ttr, TargetNodeDirectory directory, JsonLd jsonLd) {
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(randomCatalog(toBytes(ttr), "test-catalog-id", 5));
 
         directory.insert(targetNode());
@@ -168,9 +169,9 @@ public class ControlPlaneCrawlerComponentTest {
     @Test
     @DisplayName("Crawl a single target, returns a catalog of catalogs")
     void crawlSingle_withCatalogOfCatalogs(TypeTransformerRegistry ttr, TargetNodeDirectory directory, JsonLd jsonLd) {
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
-                .thenReturn(randomCatalog(catalog -> StatusResult.success(TestUtils.getResourceFileContentAsString("catalog_of_catalogs.json").getBytes()), "root-catalog-id", 5))
-                .thenReturn(randomCatalog(catalog -> StatusResult.success(TestUtils.getResourceFileContentAsString("catalog.json").getBytes()), "sub-catalog-id", 5));
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
+                .thenReturn(randomCatalog(catalog -> StatusResult.success(new ProtocolResponse<>(TestUtils.getResourceFileContentAsString("catalog_of_catalogs.json").getBytes(), Map.of())), "root-catalog-id", 5))
+                .thenReturn(randomCatalog(catalog -> StatusResult.success(new ProtocolResponse<>(TestUtils.getResourceFileContentAsString("catalog.json").getBytes(), Map.of())), "sub-catalog-id", 5));
 
         directory.insert(targetNode());
 
@@ -186,7 +187,7 @@ public class ControlPlaneCrawlerComponentTest {
     @Test
     @DisplayName("Verify crawler inside control plane: crawl single target, correct originator")
     void crawlSingle_verifyOriginator(TypeTransformerRegistry ttr, TargetNodeDirectory directory, JsonLd jsonLd) {
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(randomCatalog(toBytes(ttr), "test-catalog-id", 3));
         directory.insert(targetNode());
 
@@ -207,7 +208,7 @@ public class ControlPlaneCrawlerComponentTest {
                 0, randomCatalog(toBytes(ttr), "test-catalog-id", 100),
                 100, randomCatalog(toBytes(ttr), "test-catalog-id", 100),
                 200, randomCatalog(toBytes(ttr), "test-catalog-id", 50));
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenAnswer(i -> {
                     var from = i.getArgument(2, CatalogRequestMessage.class).getQuerySpec().getRange().getFrom();
                     return pages.getOrDefault(from, emptyCatalog(toBytes(ttr)));
@@ -220,7 +221,7 @@ public class ControlPlaneCrawlerComponentTest {
             assertThat(catalogs.size()).isEqualTo(1);
             assertThat(catalogs.get(0).getDatasets()).hasSize(250);
         });
-        verify(dispatcher, atLeast(3)).dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class));
+        verify(dispatcher, atLeast(3)).dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class));
 
     }
 
@@ -230,9 +231,9 @@ public class ControlPlaneCrawlerComponentTest {
         var node1 = new TargetNode("test-node1", "did:web:" + UUID.randomUUID(), "http://test-node1.com", PARTICIPANT_CONTEXT_ID, singletonList(DATASPACE_PROTOCOL_HTTP_V_2025_1));
         var node2 = new TargetNode("test-node2", "did:web:" + UUID.randomUUID(), "http://test-node2.com", PARTICIPANT_CONTEXT_ID, singletonList(DATASPACE_PROTOCOL_HTTP_V_2025_1));
 
-        when(dispatcher.dispatch(any(), eq(byte[].class), argThat(sentTo(node1.id(), node1.targetUrl()))))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), argThat(sentTo(node1.id(), node1.targetUrl()))))
                 .thenReturn(catalogOf(toBytes(ttr), "catalog-node1", createDataset("offer1"), createDataset("offer2")));
-        when(dispatcher.dispatch(any(), eq(byte[].class), argThat(sentTo(node2.id(), node2.targetUrl()))))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), argThat(sentTo(node2.id(), node2.targetUrl()))))
                 .thenReturn(catalogOf(toBytes(ttr), "catalog-node2", createDataset("offer3")));
 
         directory.insert(node1);
@@ -257,9 +258,9 @@ public class ControlPlaneCrawlerComponentTest {
         var defaultNode = new TargetNode("node-default", "did:web:" + UUID.randomUUID(), "http://node-default.com", PARTICIPANT_CONTEXT_ID, singletonList(DATASPACE_PROTOCOL_HTTP_V_2025_1));
         var otherNode = new TargetNode("node-other", "did:web:" + UUID.randomUUID(), "http://node-other.com", otherParticipant, singletonList(DATASPACE_PROTOCOL_HTTP_V_2025_1));
 
-        when(dispatcher.dispatch(eq(PARTICIPANT_CONTEXT_ID), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(eq(PARTICIPANT_CONTEXT_ID), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(catalogOf(toBytes(ttr), "catalog-default", createDataset("offer-default")));
-        when(dispatcher.dispatch(eq(otherParticipant), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(eq(otherParticipant), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(catalogOf(toBytes(ttr), "catalog-other", createDataset("offer-other")));
 
         directory.insert(defaultNode);
@@ -285,7 +286,7 @@ public class ControlPlaneCrawlerComponentTest {
         var catalog1 = catalogBuilder().id(catalogId)
                 .datasets(List.of(createDataset("offer1"), createDataset("offer2"), createDataset("offer3")))
                 .build();
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(completedFuture(toBytes(ttr).apply(catalog1)))
                 .thenReturn(emptyCatalog(toBytes(ttr), catalogId))
                 .thenReturn(completedFuture(result));
@@ -309,7 +310,7 @@ public class ControlPlaneCrawlerComponentTest {
         var catalog = catalogBuilder().id("test-catalog-id")
                 .datasets(List.of(createDataset("offer1"), createDataset("offer2"), createDataset("offer3")))
                 .build();
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(completedFuture(toBytes(ttr).apply(catalog)))
                 .thenReturn(emptyCatalog(toBytes(ttr), "test-catalog-id"))
                 .thenReturn(completedFuture(toBytes(ttr).apply(catalogDeletedDataset)));
@@ -321,7 +322,7 @@ public class ControlPlaneCrawlerComponentTest {
             assertThat(catalogs).hasSize(1);
             assertThat(catalogs.get(0).getDatasets()).hasSize(2)
                     .noneMatch(offer -> offer.getId().equals("offer3"));
-            verify(dispatcher, atLeast(4)).dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class));
+            verify(dispatcher, atLeast(4)).dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class));
         });
     }
 
@@ -336,7 +337,7 @@ public class ControlPlaneCrawlerComponentTest {
                 .datasets(List.of(createDataset("offer1"), createDataset("offer2"), createDataset("offer3")))
                 .build();
         var result1 = toBytes(ttr).apply(catalog1);
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(completedFuture(result1))
                 .thenReturn(emptyCatalog(toBytes(ttr), "test-catalog-id"))
                 .thenReturn(completedFuture(result));
@@ -347,14 +348,14 @@ public class ControlPlaneCrawlerComponentTest {
             var catalogs = queryCatalogApi(jsonLd, jsonObject -> toCatalog(ttr, jsonObject));
             assertThat(catalogs).hasSize(1);
             assertThat(catalogs.get(0).getDatasets()).hasSize(3);
-            verify(dispatcher, atLeast(4)).dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class));
+            verify(dispatcher, atLeast(4)).dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class));
         });
     }
 
     @Test
     @DisplayName("Crawl a single target twice, emulate addition of assets")
     void crawlSingle_withAdditions_shouldAdd(TypeTransformerRegistry ttr, TargetNodeDirectory directory, JsonLd jsonLd) {
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenAnswer(a -> {
                     var catalog = catalogBuilder().id("test-cat")
                             .datasets(List.of(createDataset("dataset1"), createDataset("dataset2")))
@@ -378,7 +379,7 @@ public class ControlPlaneCrawlerComponentTest {
                     .allSatisfy(cat -> assertThat(cat.getDatasets()).hasSize(4))
                     .allSatisfy(co -> assertThat(co.getDatasets().stream().map(Dataset::getId).map(id -> id.replace("dataset", "")))
                             .containsExactlyInAnyOrder("1", "2", "3", "4"));
-            verify(dispatcher, atLeast(2)).dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class));
+            verify(dispatcher, atLeast(2)).dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class));
         });
 
     }
@@ -386,7 +387,7 @@ public class ControlPlaneCrawlerComponentTest {
     @Test
     @DisplayName("Crawl a single target, verify that the originator information is properly inserted")
     void crawlSingle_verifyCorrectOriginator(TypeTransformerRegistry ttr, TargetNodeDirectory directory, JsonLd jsonLd) {
-        when(dispatcher.dispatch(any(), eq(byte[].class), isA(CatalogRequestMessage.class)))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), isA(CatalogRequestMessage.class)))
                 .thenReturn(randomCatalog(toBytes(ttr), "test-catalog-id", 5));
 
         directory.insert(targetNode());
@@ -402,7 +403,7 @@ public class ControlPlaneCrawlerComponentTest {
     @Test
     @DisplayName("Crawl multiple targets, verify that all offers are collected")
     void crawlMany_shouldCollectAll(TypeTransformerRegistry ttr, TargetNodeDirectory directory, JsonLd jsonLd) {
-        when(dispatcher.dispatch(any(), eq(byte[].class), any())).thenReturn(emptyCatalog(toBytes(ttr)));
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), any())).thenReturn(emptyCatalog(toBytes(ttr)));
         var numTotalAssets = new AtomicInteger();
         var rnd = new SecureRandom();
         var numTargets = 10;
@@ -413,7 +414,7 @@ public class ControlPlaneCrawlerComponentTest {
                     var numAssets = 1 + rnd.nextInt(10);
                     var nodeId = "did:web:" + i + "-count-" + numAssets;
                     var node = new TargetNode("test-node-" + i, nodeId, nodeUrl, PARTICIPANT_CONTEXT_ID, singletonList(DATASPACE_PROTOCOL_HTTP_V_2025_1));
-                    when(dispatcher.dispatch(any(), eq(byte[].class), argThat(sentTo(nodeId, nodeUrl))))
+                    when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), argThat(sentTo(nodeId, nodeUrl))))
                             .thenReturn(randomCatalog(toBytes(ttr), "catalog-" + nodeUrl, numAssets));
 
                     nodes.add(node);
@@ -438,10 +439,10 @@ public class ControlPlaneCrawlerComponentTest {
         var node1 = new TargetNode("test-node1", "did:web:" + UUID.randomUUID(), "http://test-node1.com", PARTICIPANT_CONTEXT_ID, singletonList(DATASPACE_PROTOCOL_HTTP_V_2025_1));
         var node2 = new TargetNode("test-node2", "did:web:" + UUID.randomUUID(), "http://test-node2.com", PARTICIPANT_CONTEXT_ID, singletonList(DATASPACE_PROTOCOL_HTTP_V_2025_1));
 
-        when(dispatcher.dispatch(any(), eq(byte[].class), argThat(sentTo(node1.id(), node1.targetUrl()))))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), argThat(sentTo(node1.id(), node1.targetUrl()))))
                 .thenReturn(catalogOf(toBytes(ttr), "catalog-" + node1.targetUrl(), createDataset("offer1"), createDataset("offer2"), createDataset("offer3")));
 
-        when(dispatcher.dispatch(any(), eq(byte[].class), argThat(sentTo(node2.id(), node2.targetUrl()))))
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), argThat(sentTo(node2.id(), node2.targetUrl()))))
                 .thenReturn(catalogOf(toBytes(ttr), "catalog-" + node2.targetUrl(), createDataset("offer14"), createDataset("offer32"), /*this one is conflicting:*/createDataset("offer3")));
 
         directory.insert(node1);
@@ -458,14 +459,14 @@ public class ControlPlaneCrawlerComponentTest {
         });
     }
 
-    private @NonNull Function<Catalog, StatusResult<byte[]>> toBytes(TypeTransformerRegistry typeTransformerRegistry) {
+    private @NonNull Function<Catalog, StatusResult<ProtocolResponse>> toBytes(TypeTransformerRegistry typeTransformerRegistry) {
         return catalog -> {
             try {
                 var dspTransformerRegistry = typeTransformerRegistry.forContext(DSP_TRANSFORMER_CONTEXT_V_2025_1);
                 var jo = dspTransformerRegistry.transform(catalog, JsonObject.class).orElseThrow(AssertionError::new);
                 var expanded = TestJsonLd.expand(jo);
                 var expandedStr = OBJECT_MAPPER.writeValueAsString(expanded);
-                return StatusResult.success(expandedStr.getBytes());
+                return StatusResult.success(new ProtocolResponse<>(expandedStr.getBytes(), Map.of()));
             } catch (JacksonException ex) {
                 throw new AssertionError(ex);
             }
@@ -510,11 +511,11 @@ public class ControlPlaneCrawlerComponentTest {
                 .build();
     }
 
-    private CompletableFuture<StatusResult<byte[]>> emptyCatalog(Function<Catalog, StatusResult<byte[]>> transformationFunction) {
+    private CompletableFuture<StatusResult<ProtocolResponse>> emptyCatalog(Function<Catalog, StatusResult<ProtocolResponse>> transformationFunction) {
         return completedFuture(transformationFunction.apply(catalogBuilder().build()));
     }
 
-    private CompletableFuture<StatusResult<byte[]>> emptyCatalog(Function<Catalog, StatusResult<byte[]>> transformationFunction, String catalogId) {
+    private CompletableFuture<StatusResult<ProtocolResponse>> emptyCatalog(Function<Catalog, StatusResult<ProtocolResponse>> transformationFunction, String catalogId) {
         return completedFuture(transformationFunction.apply(catalogBuilder().id(catalogId).build()));
     }
 
@@ -527,11 +528,11 @@ public class ControlPlaneCrawlerComponentTest {
                 .datasets(new ArrayList<>());
     }
 
-    private CompletableFuture<StatusResult<byte[]>> catalogOf(Function<Catalog, StatusResult<byte[]>> transformationFunction, String catId, Dataset... datasets) {
+    private CompletableFuture<StatusResult<ProtocolResponse>> catalogOf(Function<Catalog, StatusResult<ProtocolResponse>> transformationFunction, String catId, Dataset... datasets) {
         return completedFuture(transformationFunction.apply(catalogBuilder().id(catId).datasets(asList(datasets)).build()));
     }
 
-    private CompletableFuture<StatusResult<byte[]>> randomCatalog(Function<Catalog, StatusResult<byte[]>> transformationFunction, String id, int howManyDatasets) {
+    private CompletableFuture<StatusResult<ProtocolResponse>> randomCatalog(Function<Catalog, StatusResult<ProtocolResponse>> transformationFunction, String id, int howManyDatasets) {
         return completedFuture(transformationFunction.apply(catalogBuilder()
                 .id(id)
                 .datasets(range(0, howManyDatasets).mapToObj(i -> createDataset("DataSet_" + UUID.randomUUID())).collect(toList()))

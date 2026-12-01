@@ -16,6 +16,7 @@ package org.eclipse.edc.end2end;
 
 import jakarta.json.Json;
 import org.eclipse.edc.connector.controlplane.catalog.spi.Catalog;
+import org.eclipse.edc.connector.controlplane.catalog.spi.Dataset;
 import org.eclipse.edc.connector.controlplane.transform.odrl.from.JsonObjectFromPolicyTransformer;
 import org.eclipse.edc.crawler.spi.TargetNode;
 import org.eclipse.edc.crawler.spi.TargetNodeDirectory;
@@ -44,16 +45,20 @@ import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.transform.TypeTransformerRegistryImpl;
 import org.eclipse.edc.transform.spi.TypeTransformerRegistry;
 import org.eclipse.edc.transform.transformer.edc.to.JsonValueToGenericTypeTransformer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static java.time.Duration.ofSeconds;
 import static java.util.Map.entry;
@@ -129,13 +134,27 @@ class FederatedCatalogTest {
                     )))
     );
 
+    private static final int PROXY_PORT = getFreePort();
+    private static RecordingProxy providerProxy;
+
     private final TypeTransformerRegistry typeTransformerRegistry = new TypeTransformerRegistryImpl(mock());
     private final TypeManager mapper = new JacksonTypeManager();
     private final CatalogApiClient apiClient = new CatalogApiClient(CATALOG_MANAGEMENT, CONNECTOR_MANAGEMENT,
             JsonMapperFactory.defaultJsonMapper(), () -> catalog.getService(JsonLd.class), typeTransformerRegistry);
 
+    @BeforeAll
+    static void startProviderProxy() throws IOException {
+        providerProxy = new RecordingProxy(PROXY_PORT, "http://localhost:" + CONNECTOR_PROTOCOL.port());
+    }
+
+    @AfterAll
+    static void stopProviderProxy() {
+        providerProxy.close();
+    }
+
     @BeforeEach
     void setUp() {
+        providerProxy.clear();
         var factory = Json.createBuilderFactory(Map.of());
         var participantIdMapper = new NoOpParticipantIdMapper();
         typeTransformerRegistry.register(new JsonObjectFromCatalogV2025Transformer(factory, new JacksonTypeManager(), JSON_LD, participantIdMapper, DSP_NAMESPACE_V_2025_1));
@@ -152,7 +171,7 @@ class FederatedCatalogTest {
 
         var node = new TargetNode(
                 "connector", "did:web:" + UUID.randomUUID(),
-                "http://localhost:%s%s".formatted(CONNECTOR_PROTOCOL.port(), CONNECTOR_PROTOCOL.path() + "/" + V_2025_1_VERSION),
+                "http://localhost:%s%s".formatted(PROXY_PORT, CONNECTOR_PROTOCOL.path() + "/" + V_2025_1_VERSION),
                 "test-catalog",
                 List.of(DATASPACE_PROTOCOL_HTTP_V_2025_1)
         );
@@ -208,6 +227,45 @@ class FederatedCatalogTest {
                     var catalogs = apiClient.deserializeCatalogs(apiClient.queryCatalogs(queryWithExistingAssetId));
 
                     assertCatalogContainsOffer(assetIdBase64, catalogs);
+                });
+    }
+
+    @Test
+    void crawl_shouldFetchEveryDatasetOnce_followingTheNextLinksOfTheProvider() {
+        var prefix = "paged-" + UUID.randomUUID();
+        var assetIds = IntStream.range(0, 250).mapToObj(i -> "%s-%03d".formatted(prefix, i)).toList();
+        assetIds.forEach(assetId -> assertThat(apiClient.postAsset(TestFunctions.createAssetJson(assetId))).isSucceeded());
+        var policyId = apiClient.postPolicy(createPolicy("policy-" + prefix, prefix));
+        assertThat(policyId).isSucceeded();
+        var allAssets = Json.createObjectBuilder(createContractDef("def-" + prefix, policyId.getContent(), policyId.getContent(), prefix))
+                .add("assetsSelector", Json.createArrayBuilder())
+                .build();
+        assertThat(apiClient.postContractDefinition(allAssets)).isSucceeded();
+
+        await().pollDelay(ofSeconds(1))
+                .pollInterval(ofSeconds(1))
+                .atMost(TIMEOUT)
+                .untilAsserted(() -> {
+                    var emptyQuery = Json.createObjectBuilder()
+                            .add(CONTEXT, EDC_CONNECTOR_MANAGEMENT_CONTEXT_V2)
+                            .add(TYPE, EDC_QUERY_SPEC_TYPE_TERM)
+                            .build();
+                    var datasetIds = apiClient.deserializeCatalogs(apiClient.queryCatalogs(emptyQuery)).stream()
+                            .flatMap(catalog -> catalog.getDatasets().stream())
+                            .map(Dataset::getId)
+                            .toList();
+
+                    assertThat(datasetIds).doesNotHaveDuplicates().containsAll(assetIds);
+                });
+
+        var catalogRequests = providerProxy.exchanges("/catalog/request");
+        assertThat(catalogRequests).isNotEmpty().allSatisfy(exchange -> assertThat(exchange.status()).isEqualTo(200));
+        assertThat(catalogRequests).filteredOn(exchange -> exchange.rawQuery() != null)
+                .isNotEmpty()
+                .allSatisfy(exchange -> {
+                    assertThat(exchange.rawQuery()).startsWith("continuationToken=");
+                    var token = exchange.rawQuery().substring("continuationToken=".length());
+                    assertThat(new String(Base64.getUrlDecoder().decode(token))).contains("\">\"");
                 });
     }
 

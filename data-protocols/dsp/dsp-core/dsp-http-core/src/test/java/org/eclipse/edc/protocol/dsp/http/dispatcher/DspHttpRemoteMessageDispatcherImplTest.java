@@ -20,6 +20,7 @@ import okhttp3.Request;
 import okhttp3.ResponseBody;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequestMessage;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolRemoteMessageDispatcher;
+import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolResponse;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolResponseBodyExtractor;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.RequestFactory;
 import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
@@ -351,6 +352,25 @@ class DspHttpRemoteMessageDispatcherImplTest {
 
             assertThat(future).succeedsWithin(timeout).satisfies(result -> {
                 assertThat(result).isSucceeded().isEqualTo("response");
+            });
+        }
+
+        @Test
+        void shouldReturnBodyAndHeaders_whenResponseTypeIsProtocolResponse() {
+            respondWith(dummyResponseBuilder(200)
+                    .addHeader("Link", "<http://provider/next>; rel=\"next\"")
+                    .addHeader("link", "<http://provider/prev>; rel=\"previous\"")
+                    .build(), bodyExtractor);
+            when(bodyExtractor.extractBody(any(), any())).thenReturn("response");
+
+            var future = dispatcher.dispatch(participantContext.getId(), ProtocolResponse.class, new TestMessage());
+
+            assertThat(future).succeedsWithin(timeout).satisfies(result -> {
+                assertThat(result).isSucceeded().satisfies(response -> {
+                    assertThat(response.body()).isEqualTo("response");
+                    assertThat(response.headers("LINK")).containsExactly("<http://provider/next>; rel=\"next\"", "<http://provider/prev>; rel=\"previous\"");
+                    assertThat(response.headers("Missing")).isEmpty();
+                });
             });
         }
 

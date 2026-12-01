@@ -18,6 +18,7 @@ import jakarta.json.JsonObject;
 import org.eclipse.edc.connector.controlplane.catalog.spi.Catalog;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequestMessage;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolRemoteMessageDispatcher;
+import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolResponse;
 import org.eclipse.edc.json.JsonMapperFactory;
 import org.eclipse.edc.jsonld.TitaniumJsonLd;
 import org.eclipse.edc.spi.response.StatusResult;
@@ -27,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+
+import java.util.Map;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,7 +61,7 @@ class DspCatalogFetcherTest {
     @Test
     void fetch_withFlatCatalog() {
         var catalog = toBytes(createCatalog("test-catalog-id"));
-        when(messageDispatcher.dispatch(eq(PARTICIPANT_CONTEXT_ID), eq(byte[].class), any(CatalogRequestMessage.class)))
+        when(messageDispatcher.dispatch(eq(PARTICIPANT_CONTEXT_ID), eq(ProtocolResponse.class), any(CatalogRequestMessage.class)))
                 .thenReturn(completedFuture(catalog));
 
         assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
@@ -72,7 +75,7 @@ class DspCatalogFetcherTest {
         var nestedCatalog = createCatalog("nested-catalog-id");
         rootCatalog.getDatasets().add(nestedCatalog);
 
-        when(messageDispatcher.dispatch(any(), eq(byte[].class), any(CatalogRequestMessage.class)))
+        when(messageDispatcher.dispatch(any(), eq(ProtocolResponse.class), any(CatalogRequestMessage.class)))
                 .thenReturn(completedFuture(toBytes(rootCatalog)))
                 .thenReturn(completedFuture(toBytes(nestedCatalog)));
 
@@ -89,7 +92,7 @@ class DspCatalogFetcherTest {
         var nestedCatalog = createCatalog("nested-catalog-id");
         rootCatalog.getDatasets().add(nestedCatalog);
 
-        when(messageDispatcher.dispatch(any(), eq(byte[].class), any(CatalogRequestMessage.class)))
+        when(messageDispatcher.dispatch(any(), eq(ProtocolResponse.class), any(CatalogRequestMessage.class)))
                 .thenReturn(completedFuture(toBytes(rootCatalog)))
                 .thenReturn(completedFuture(toBytes(nestedCatalog)));
 
@@ -102,12 +105,12 @@ class DspCatalogFetcherTest {
                         "Contains root catalog datasets plus nested catalog datasets");
     }
 
-    private StatusResult<byte[]> toBytes(Catalog catalog) {
+    private StatusResult<ProtocolResponse> toBytes(Catalog catalog) {
         try {
             var jo = typeTransformerRegistry.transform(catalog, JsonObject.class).getContent();
             var expanded = expand(jo);
             var expandedStr = objectMapper.writeValueAsString(expanded);
-            return StatusResult.success(expandedStr.getBytes());
+            return StatusResult.success(new ProtocolResponse<>(expandedStr.getBytes(), Map.of()));
         } catch (JacksonException e) {
             throw new RuntimeException(e);
         }

@@ -18,6 +18,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolRemoteMessageDispatcher;
+import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolResponse;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolResponseBodyExtractor;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.RequestFactory;
 import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
@@ -128,6 +129,9 @@ public class DspHttpRemoteMessageDispatcherImpl implements ProtocolRemoteMessage
         try (var responseBody = response.body()) {
             if (response.isSuccessful()) {
                 var responsePayload = bodyExtractor.extractBody(responseBody, protocol);
+                if (responseType == ProtocolResponse.class) {
+                    return StatusResult.success(responseType.cast(new ProtocolResponse<>(responsePayload, response.headers().toMultimap())));
+                }
 
                 return StatusResult.success(responseType.cast(responsePayload));
             } else {
