@@ -80,6 +80,19 @@ public class DataPlaneSelectorApiV4ControllerTest extends RestControllerTestBase
     }
 
     @Test
+    void getAll_shouldNotLimitTheInstances() {
+        when(selectionService.search(any())).thenReturn(ServiceResult.success(emptyList()));
+
+        baseRequest()
+                .get()
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200);
+
+        verify(selectionService).search(argThat(query -> query.getOffset() == 0 && query.getLimit() == Integer.MAX_VALUE));
+    }
+
+    @Test
     void getAll_noneExist() {
         when(selectionService.search(any())).thenReturn(ServiceResult.success(emptyList()));
 

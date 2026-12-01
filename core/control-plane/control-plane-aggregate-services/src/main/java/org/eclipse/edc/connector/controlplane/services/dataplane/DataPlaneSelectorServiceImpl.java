@@ -62,7 +62,7 @@ public class DataPlaneSelectorServiceImpl implements DataPlaneSelectorService {
             return ServiceResult.badRequest("Strategy " + selectionStrategy + " was not found");
         }
         return transactionContext.execute(() -> {
-            try (var stream = store.query(queryByParticipantContextId(transferProcess.getParticipantContextId()).build())) {
+            try (var stream = store.query(queryByParticipantContextId(transferProcess.getParticipantContextId()).unlimited().build())) {
                 var dataPlanes = stream
                         .filter(it -> it.getState() != UNREGISTERED.code())
                         .filter(it -> it.getAllowedTransferTypes().contains(transferProcess.getTransferType()))

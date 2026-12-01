@@ -21,7 +21,9 @@ import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.DataPlaneIn
 import org.eclipse.edc.connector.controlplane.dataplane.spi.store.DataPlaneInstanceStore;
 import org.eclipse.edc.connector.controlplane.dataplane.spi.strategy.SelectionStrategy;
 import org.eclipse.edc.connector.controlplane.dataplane.spi.strategy.SelectionStrategyRegistry;
+import org.eclipse.edc.connector.controlplane.defaults.storage.dataplane.InMemoryDataPlaneInstanceStore;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcess;
+import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.ServiceFailure;
 import org.eclipse.edc.spi.result.StoreResult;
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.eclipse.edc.connector.controlplane.dataplane.spi.instance.DataPlaneInstanceStates.REGISTERED;
@@ -117,6 +120,22 @@ public class DataPlaneSelectorServiceImplTest {
 
             assertThat(result).isSucceeded().extracting(DataPlaneInstance::getId).isEqualTo("expectedInstance");
             verify(strategy).apply(List.of(expectedInstance));
+        }
+
+        @Test
+        void shouldConsiderAllInstancesOfTheParticipantContext_whenMoreThanTheDefaultQueryLimit() {
+            var store = new InMemoryDataPlaneInstanceStore(CriterionOperatorRegistryImpl.ofDefaults());
+            IntStream.range(0, 60).forEach(i -> store.save(createInstanceBuilder("instance-" + i).participantContextId("participantContextId")
+                    .allowedTransferType("chosenTransferType").state(REGISTERED.code()).build()));
+            var strategy = testRandomSelectionStrategy();
+            when(selectionStrategyRegistry.find(any())).thenReturn(strategy);
+            var service = new DataPlaneSelectorServiceImpl(store, selectionStrategyRegistry, new NoopTransactionContext(), configuredSelectionStrategy, monitor);
+            var transferProcess = transferProcessBuilder().participantContextId("participantContextId").transferType("chosenTransferType").build();
+
+            var result = service.selectFor(transferProcess);
+
+            assertThat(result).isSucceeded();
+            verify(strategy).apply(argThat(instances -> instances.size() == 60));
         }
 
         @Test

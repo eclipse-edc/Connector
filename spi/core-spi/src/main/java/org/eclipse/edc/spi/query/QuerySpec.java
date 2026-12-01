@@ -50,7 +50,7 @@ public class QuerySpec {
      * Generates a {@link QuerySpec} with limit = {@link Integer#MAX_VALUE} and offset = 0
      */
     public static QuerySpec max() {
-        return QuerySpec.Builder.newInstance().limit(Integer.MAX_VALUE).build();
+        return QuerySpec.Builder.newInstance().unlimited().build();
     }
 
     public String getSortField() {
@@ -146,6 +146,14 @@ public class QuerySpec {
                 querySpec.limit = limit;
             }
             return this;
+        }
+
+        /**
+         * Removes the limit, so that the query returns all the results from the offset on. Use it for queries that need
+         * all the matching entities, as the default limit would silently truncate them.
+         */
+        public Builder unlimited() {
+            return limit(Integer.MAX_VALUE);
         }
 
         public Builder range(Range range) {

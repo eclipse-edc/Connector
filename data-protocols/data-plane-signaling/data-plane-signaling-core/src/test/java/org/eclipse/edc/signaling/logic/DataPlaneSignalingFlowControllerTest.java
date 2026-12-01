@@ -578,6 +578,19 @@ public class DataPlaneSignalingFlowControllerTest {
         }
 
         @Test
+        void shouldQueryAllDataPlanesOfTheParticipantContext() {
+            when(selectorService.search(any())).thenReturn(ServiceResult.success(List.of()));
+            var asset = Asset.Builder.newInstance()
+                    .participantContextId("participant-1")
+                    .dataAddress(DataAddress.Builder.newInstance().type("TargetSrc").build())
+                    .build();
+
+            flowController.transferTypesFor(asset);
+
+            verify(selectorService).search(argThat(querySpec -> querySpec.getOffset() == 0 && querySpec.getLimit() == Integer.MAX_VALUE));
+        }
+
+        @Test
         void shouldResolveAssetById_whenLookingUpByAssetId() {
             var asset = Asset.Builder.newInstance()
                     .id("assetId")
