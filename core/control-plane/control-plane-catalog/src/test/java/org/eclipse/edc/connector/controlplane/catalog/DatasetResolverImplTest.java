@@ -34,14 +34,17 @@ import org.eclipse.edc.participant.spi.ParticipantAgent;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
+import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.message.Range;
 import org.eclipse.edc.spi.query.Criterion;
 import org.eclipse.edc.spi.query.QuerySpec;
+import org.eclipse.edc.spi.query.SortOrder;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,11 +54,13 @@ import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.stream.IntStream.range;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.eclipse.edc.jsonld.spi.PropertyAndTypeNames.DCAT_ENDPOINT_URL_ATTRIBUTE;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.eclipse.edc.policy.model.PolicyType.OFFER;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.AdditionalMatchers.and;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -208,6 +213,37 @@ class DatasetResolverImplTest {
                     isA(QuerySpec.class),
                     argThat(q -> q.getFilterExpression().contains(additionalCriterion))
             ));
+        }
+
+        @Test
+        void shouldQueryTheAssetsByAscendingIdInChunks() {
+            var contractDefinition = contractDefinitionBuilder("definitionId").contractPolicyId("contractPolicyId").build();
+            when(definitionResolver.resolveFor(any(), any())).thenReturn(new ResolvedContractDefinitions(List.of(contractDefinition)));
+            when(assetIndex.queryAssets(isA(QuerySpec.class))).thenAnswer(i -> Stream.empty());
+            var additionalCriterion = new Criterion(EDC_NAMESPACE + "key", "=", "value");
+            var querySpec = QuerySpec.Builder.newInstance().offset(5).limit(10).sortField("other").sortOrder(SortOrder.DESC)
+                    .filter(additionalCriterion).build();
+
+            datasetResolver.query(createParticipantContext(), createParticipantAgent(), querySpec, "protocol").toList();
+
+            verify(assetIndex).queryAssets(argThat(q -> q.getOffset() == 0 && q.getLimit() == DatasetResolverImpl.ASSET_CHUNK_SIZE &&
+                    "id".equals(q.getSortField()) && q.getSortOrder() == SortOrder.ASC &&
+                    q.getFilterExpression().contains(additionalCriterion) &&
+                    q.getFilterExpression().contains(new Criterion("participantContextId", "=", "participantContextId"))));
+        }
+
+        @Test
+        void shouldFail_whenAssetIndexIgnoresTheIdCriterion() {
+            var contractDefinition = contractDefinitionBuilder("definitionId").contractPolicyId("contractPolicyId").build();
+            when(definitionResolver.resolveFor(any(), any())).thenReturn(new ResolvedContractDefinitions(List.of(contractDefinition)));
+            when(policyStore.findById(any(), any())).thenReturn(PolicyDefinition.Builder.newInstance().policy(Policy.Builder.newInstance().build()).build());
+            var assets = range(0, DatasetResolverImpl.ASSET_CHUNK_SIZE).mapToObj(it -> createAsset("asset-" + it).build()).toList();
+            when(assetIndex.queryAssets(isA(QuerySpec.class))).thenAnswer(i -> assets.stream());
+
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+                    assertThatThrownBy(() -> datasetResolver.query(createParticipantContext(), createParticipantAgent(), QuerySpec.max(), "protocol").toList())
+                            .isInstanceOf(EdcException.class)
+                            .hasMessageContaining("asset-" + (DatasetResolverImpl.ASSET_CHUNK_SIZE - 1)));
         }
 
         @Test

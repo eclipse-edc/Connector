@@ -46,6 +46,8 @@ public interface AssetIndex extends DataAddressResolver {
      * <pre>
      * filter &gt; sort &gt; limit
      * </pre>
+     * The catalog reads the assets in chunks, sorted by {@code id} and filtered with an {@code id > <last id>} criterion,
+     * so implementations have to support both, with the same order for the sort and the comparison.
      *
      * @param querySpec The query spec, e.g. paging, filtering, etc.
      * @return A potentially empty collection of {@link Asset}, never null.

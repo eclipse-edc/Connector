@@ -16,6 +16,7 @@
 package org.eclipse.edc.test.e2e.protocol.v2025;
 
 import jakarta.json.Json;
+import jakarta.json.JsonObject;
 import org.eclipse.edc.connector.controlplane.asset.spi.domain.Asset;
 import org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIndex;
 import org.eclipse.edc.connector.controlplane.contract.spi.offer.store.ContractDefinitionStore;
@@ -40,6 +41,7 @@ import static jakarta.json.Json.createArrayBuilder;
 import static jakarta.json.Json.createObjectBuilder;
 import static java.util.Arrays.stream;
 import static java.util.stream.IntStream.range;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.CONTEXT;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.protocol.dsp.spi.type.DspCatalogPropertyAndTypeNames.DSPACE_PROPERTY_FILTER_TERM;
@@ -48,6 +50,8 @@ import static org.eclipse.edc.protocol.dsp.spi.type.DspCatalogPropertyAndTypeNam
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.notNullValue;
+import static org.hamcrest.CoreMatchers.nullValue;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.not;
 
 @EndToEndTest
@@ -87,7 +91,8 @@ public class DspCatalogApi2025EndToEndTest {
     void shouldPermitPaginationWithLinkHeader(String basePath, List<String> context) {
         var assetIndex = runtime.getService(AssetIndex.class);
 
-        range(0, 8)
+        // inserted in descending order; the datasets are returned by ascending id: 0, 1, 10, 11, 2, ..., 9
+        range(0, 12).map(i -> 11 - i)
                 .mapToObj(i -> Asset.Builder.newInstance().id(i + "").participantContextId("anonymous").build())
                 .forEach(assetIndex::create);
         var policyDefinitionStore = runtime.getService(PolicyDefinitionStore.class);
@@ -99,53 +104,104 @@ public class DspCatalogApi2025EndToEndTest {
                     runtime.getService(ContractDefinitionStore.class).save(contractDefinition);
                 });
 
-        var link = given()
+        var firstPageLink = given()
                 .port(PROTOCOL_PORT)
                 .basePath("/protocol")
                 .contentType(JSON)
                 .header("Authorization", "{\"region\": \"any\", \"audience\": \"any\", \"clientId\":\"any\"}")
-                .body(createObjectBuilder()
-                        .add(CONTEXT, createArrayBuilder(context))
-                        .add(TYPE, DSPACE_TYPE_CATALOG_REQUEST_MESSAGE_TERM)
-                        .add(DSPACE_PROPERTY_FILTER_TERM, Json.createObjectBuilder()
-                                .add(TYPE, "QuerySpec")
-                                .add("offset", 0)
-                                .add("limit", 5))
-                        .build())
+                .body(catalogRequest(context, 0))
                 .post(basePath + "/catalog/request")
                 .then()
                 .log().ifValidationFails()
                 .statusCode(200)
                 .contentType(JSON)
-                .body("dataset.size()", equalTo(5))
+                .body("dataset.'@id'", contains("0", "1", "10", "11", "2"))
                 .body("'@context'", equalTo(context))
                 .header("Link", containsString(basePath + "/catalog/request"))
                 .header("Link", containsString("next"))
                 .header("Link", not(containsString("prev")))
                 .extract().header("Link");
 
-        var nextPageUrl = stream(link.split(", ")).filter(it -> it.endsWith("\"next\"")).findAny()
-                .map(it -> it.split(">;")).map(it -> it[0]).map(it -> it.substring(1))
-                .orElseThrow();
-
-        given()
+        // the links are followed as they are, without encoding them again
+        var secondPageLink = given()
+                .urlEncodingEnabled(false)
                 .contentType(JSON)
                 .header("Authorization", "{\"region\": \"any\", \"audience\": \"any\", \"clientId\":\"any\"}")
-                .body(createObjectBuilder()
-                        .add(CONTEXT, createArrayBuilder(context))
-                        .add(TYPE, DSPACE_TYPE_CATALOG_REQUEST_MESSAGE_TERM)
-                        .build()
-                )
-                .post(nextPageUrl)
+                .body(catalogRequest(context))
+                .post(linkUrl(firstPageLink, "next"))
                 .then()
                 .log().ifValidationFails()
-                .body("dataset.size()", equalTo(3))
-                .body("@context", equalTo(context))
                 .statusCode(200)
                 .contentType(JSON)
-                .header("Link", containsString(basePath + "/catalog/request"))
-                .header("Link", containsString("prev"))
-                .header("Link", not(containsString("next")));
+                .body("dataset.'@id'", contains("3", "4", "5", "6", "7"))
+                .body("@context", equalTo(context))
+                .header("Link", containsString("next"))
+                .header("Link", not(containsString("prev")))
+                .extract().header("Link");
+
+        given()
+                .urlEncodingEnabled(false)
+                .contentType(JSON)
+                .header("Authorization", "{\"region\": \"any\", \"audience\": \"any\", \"clientId\":\"any\"}")
+                .body(catalogRequest(context))
+                .post(linkUrl(secondPageLink, "next"))
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .contentType(JSON)
+                .body("dataset.'@id'", contains("8", "9"))
+                .header("Link", nullValue());
+
+        // a page requested with an offset has an offset based prev link
+        var offsetPageLinks = given()
+                .port(PROTOCOL_PORT)
+                .basePath("/protocol")
+                .contentType(JSON)
+                .header("Authorization", "{\"region\": \"any\", \"audience\": \"any\", \"clientId\":\"any\"}")
+                .body(catalogRequest(context, 5))
+                .post(basePath + "/catalog/request")
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .body("dataset.'@id'", contains("3", "4", "5", "6", "7"))
+                .extract().headers().getValues("Link");
+        assertThat(offsetPageLinks).hasSize(2).anyMatch(it -> it.endsWith("rel=\"next\"")).anyMatch(it -> it.endsWith("rel=\"prev\""));
+        var offsetPageLink = String.join(", ", offsetPageLinks);
+
+        given()
+                .urlEncodingEnabled(false)
+                .contentType(JSON)
+                .header("Authorization", "{\"region\": \"any\", \"audience\": \"any\", \"clientId\":\"any\"}")
+                .body(catalogRequest(context))
+                .post(linkUrl(offsetPageLink, "prev"))
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .body("dataset.'@id'", contains("0", "1", "10", "11", "2"));
+    }
+
+    private JsonObject catalogRequest(List<String> context, int offset) {
+        return createObjectBuilder()
+                .add(CONTEXT, createArrayBuilder(context))
+                .add(TYPE, DSPACE_TYPE_CATALOG_REQUEST_MESSAGE_TERM)
+                .add(DSPACE_PROPERTY_FILTER_TERM, Json.createObjectBuilder()
+                        .add(TYPE, "QuerySpec")
+                        .add("offset", offset)
+                        .add("limit", 5))
+                .build();
+    }
+
+    private JsonObject catalogRequest(List<String> context) {
+        return createObjectBuilder()
+                .add(CONTEXT, createArrayBuilder(context))
+                .add(TYPE, DSPACE_TYPE_CATALOG_REQUEST_MESSAGE_TERM)
+                .build();
+    }
+
+    private String linkUrl(String linkHeader, String rel) {
+        return stream(linkHeader.split(", ")).filter(it -> it.endsWith("\"" + rel + "\"")).findAny()
+                .map(it -> it.split(">;")).map(it -> it[0]).map(it -> it.substring(1))
+                .orElseThrow();
     }
 
     @ParameterizedTest

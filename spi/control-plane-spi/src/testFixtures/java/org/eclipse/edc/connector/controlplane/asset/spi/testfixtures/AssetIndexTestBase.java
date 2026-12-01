@@ -566,6 +566,21 @@ public abstract class AssetIndexTestBase {
         }
 
         @Test
+        void shouldReturnAssetsAfterId_byAscendingId() {
+            List.of("id5", "id1", "id4", "id2", "id6", "id3").forEach(id -> getAssetIndex().create(createAsset(id)));
+            var spec = QuerySpec.Builder.newInstance()
+                    .filter(new Criterion("id", ">", "id2"))
+                    .sortField("id")
+                    .sortOrder(SortOrder.ASC)
+                    .limit(3)
+                    .build();
+
+            var result = getAssetIndex().queryAssets(spec);
+
+            assertThat(result).extracting(Asset::getId).containsExactly("id3", "id4", "id5");
+        }
+
+        @Test
         void shouldSortByPrivateProperty() {
             var assets = IntStream.range(0, 10)
                     .mapToObj(i -> createAssetBuilder(String.valueOf(i)).privateProperty("pKey", "pValue").build())
