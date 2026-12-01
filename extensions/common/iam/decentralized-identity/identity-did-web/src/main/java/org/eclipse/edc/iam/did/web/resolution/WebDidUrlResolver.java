@@ -17,11 +17,9 @@ package org.eclipse.edc.iam.did.web.resolution;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 @SuppressWarnings("HttpUrlsUsage")
 class WebDidUrlResolver implements UnaryOperator<String> {
@@ -29,6 +27,7 @@ class WebDidUrlResolver implements UnaryOperator<String> {
     private static final String DID_METHOD_PREFIX = "web:";
     private static final String DID_DOCUMENT = "did.json";
     private static final String WELL_KNOWN = "/.well-known";
+    private static final Pattern ENCODED_PORT_SEPARATOR = Pattern.compile("%3A", Pattern.CASE_INSENSITIVE);
 
     private final String scheme;
 
@@ -58,17 +57,19 @@ class WebDidUrlResolver implements UnaryOperator<String> {
         Objects.requireNonNull(did, "did");
         try {
             var identifier = extractIdentifier(did);
-            var url = identifier.toString();
-            if (identifier.getPath().length() == 0) {
-                url += WELL_KNOWN;
-            }
-            return URLDecoder.decode(url + "/" + DID_DOCUMENT, StandardCharsets.UTF_8);
+            var separator = identifier.indexOf(':');
+            // only the port colon of the domain is percent-decoded, path segments are used as they are
+            var domain = ENCODED_PORT_SEPARATOR.matcher(separator < 0 ? identifier : identifier.substring(0, separator)).replaceAll(":");
+            var path = separator < 0 ? WELL_KNOWN : "/" + identifier.substring(separator + 1).replace(':', '/');
+            var url = scheme + "://" + domain + path + "/" + DID_DOCUMENT;
+            new URI(url).toURL();
+            return url;
         } catch (MalformedURLException | URISyntaxException e) {
             throw new IllegalArgumentException(e);
         }
     }
 
-    private URL extractIdentifier(String did) throws URISyntaxException, MalformedURLException {
+    private String extractIdentifier(String did) throws URISyntaxException {
         var uri = new URI(did);
         if (!DID_SCHEME.equalsIgnoreCase(uri.getScheme())) {
             throw new IllegalArgumentException("Invalid DID scheme: " + uri.getScheme());
@@ -81,7 +82,6 @@ class WebDidUrlResolver implements UnaryOperator<String> {
             throw new IllegalArgumentException("Invalid DID format, the URN must not end with ':': " + did);
         }
 
-        var host = part.substring(DID_METHOD_PREFIX.length()).replace(':', '/');
-        return new URL(scheme + "://" + host);
+        return part.substring(DID_METHOD_PREFIX.length());
     }
 }

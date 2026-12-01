@@ -1,5 +1,5 @@
 {
-  "id": "did:web:github.com:Metaform:web-did-samples:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA",
+  "id": "did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA",
   "@context": [
     "https://www.w3.org/ns/did/v1",
     {

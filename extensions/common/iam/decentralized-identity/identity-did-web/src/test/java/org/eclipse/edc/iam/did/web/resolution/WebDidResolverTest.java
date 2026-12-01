@@ -30,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static okhttp3.Protocol.HTTP_1_1;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +38,8 @@ import static org.eclipse.edc.http.client.testfixtures.HttpTestUtils.testHttpCli
 import static org.mockito.Mockito.mock;
 
 class WebDidResolverTest {
+
+    private static final String DID = "did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA";
 
     @Test
     void verifyResolveDocumentIsSuccessful() {
@@ -53,9 +56,34 @@ class WebDidResolverTest {
         };
         var resolver = createResolver(interceptor);
 
-        var result = resolver.resolve("did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA");
+        var result = resolver.resolve(DID);
 
         assertThat(result.getContent()).isNotNull();
+    }
+
+    @Test
+    void verifyResolve_whenDocumentIdDoesNotMatchDid_shouldFail() {
+        var resolver = createResolver(chain -> response(chain, 200, didDocument()));
+
+        var result = resolver.resolve("did:web:foo.com:edc:other");
+
+        assertThat(result.failed()).isTrue();
+        assertThat(result.getFailureDetail()).contains("does not match the resolved DID did:web:foo.com:edc:other");
+    }
+
+    @Test
+    void verifyResolve_keepsPercentEncodedPathSegments() {
+        var did = "did:web:foo.com:participants:acme%28EU%29";
+        var requestedUrl = new AtomicReference<String>();
+        var resolver = createResolver(chain -> {
+            requestedUrl.set(chain.request().url().toString());
+            return response(chain, 200, didDocument().replace(DID, did));
+        });
+
+        var result = resolver.resolve(did);
+
+        assertThat(result.succeeded()).isTrue();
+        assertThat(requestedUrl).hasValue("https://foo.com/participants/acme%28EU%29/did.json");
     }
 
     @Test
@@ -70,7 +98,7 @@ class WebDidResolverTest {
         };
         var resolver = createResolver(interceptor);
 
-        var result = resolver.resolve("did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA");
+        var result = resolver.resolve(DID);
 
         assertThat(result.failed()).isTrue();
     }
@@ -80,7 +108,7 @@ class WebDidResolverTest {
         var calls = new AtomicInteger();
         var resolver = createResolver(chain -> calls.incrementAndGet() == 1 ? response(chain, 503, "") : response(chain, 200, didDocument()));
 
-        var result = resolver.resolve("did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA");
+        var result = resolver.resolve(DID);
 
         assertThat(result.succeeded()).isTrue();
         assertThat(calls).hasValue(2);
@@ -94,7 +122,7 @@ class WebDidResolverTest {
             return response(chain, 503, "");
         });
 
-        var result = resolver.resolve("did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA");
+        var result = resolver.resolve(DID);
 
         assertThat(result.failed()).isTrue();
         // the test client's retry policy retries twice
@@ -109,7 +137,7 @@ class WebDidResolverTest {
             return response(chain, 404, "");
         });
 
-        var result = resolver.resolve("did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA");
+        var result = resolver.resolve(DID);
 
         assertThat(result.failed()).isTrue();
         assertThat(calls).hasValue(1);
@@ -119,7 +147,7 @@ class WebDidResolverTest {
     void verifyResolve_whenDocumentExceedsMaxSize_shouldFail() {
         var resolver = new WebDidResolver(testHttpClient(chain -> response(chain, 200, didDocument())), true, new ObjectMapper(), mock(Monitor.class), 10);
 
-        var result = resolver.resolve("did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA");
+        var result = resolver.resolve(DID);
 
         assertThat(result.failed()).isTrue();
         assertThat(result.isRetryable()).isFalse();
@@ -148,7 +176,7 @@ class WebDidResolverTest {
                 .body(ResponseBody.create(Okio.buffer(failingSource), MediaType.get("application/json"), -1))
                 .protocol(HTTP_1_1).request(chain.request()).code(200).message("ok").build());
 
-        var result = resolver.resolve("did:web:foo.com:edc:EiDfkaPHt8Yojnh15O7egrj5pA9tTefh_SYtbhF1-XyAeA");
+        var result = resolver.resolve(DID);
 
         assertThat(result.failed()).isTrue();
         assertThat(result.isRetryable()).isTrue();

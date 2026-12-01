@@ -48,7 +48,12 @@ class WebDidUrlResolverTest {
                 Arguments.of("HTTPS", true, "did:web:w3c-ccg.github.io", "https://w3c-ccg.github.io/.well-known/did.json"),
                 Arguments.of("HTTP", false, "did:web:w3c-ccg.github.io", "http://w3c-ccg.github.io/.well-known/did.json"),
                 Arguments.of("HTTPS WITH PATH", true, "did:web:w3c-ccg.github.io:user:alice", "https://w3c-ccg.github.io/user/alice/did.json"),
-                Arguments.of("HTTPS WITH DOMAIN PORT", true, "did:web:example.com%3A3000:user:alice", "https://example.com:3000/user/alice/did.json")
+                Arguments.of("HTTPS WITH DOMAIN PORT", true, "did:web:example.com%3A3000:user:alice", "https://example.com:3000/user/alice/did.json"),
+                Arguments.of("HTTPS WITH LOWERCASE DOMAIN PORT", true, "did:web:example.com%3a3000", "https://example.com:3000/.well-known/did.json"),
+                Arguments.of("ENCODED PATH SEGMENT", true, "did:web:example.com%3A8443:participants:acme%28EU%29", "https://example.com:8443/participants/acme%28EU%29/did.json"),
+                Arguments.of("ENCODED QUESTION MARK", true, "did:web:example.com%3A8443:participants:acme%3Fbeta", "https://example.com:8443/participants/acme%3Fbeta/did.json"),
+                Arguments.of("ENCODED SLASH", true, "did:web:example.com:participants:a%2Fb", "https://example.com/participants/a%2Fb/did.json"),
+                Arguments.of("ENCODED COLON IN PATH", true, "did:web:example.com:participants:a%3Ab", "https://example.com/participants/a%3Ab/did.json")
         );
     }
 
