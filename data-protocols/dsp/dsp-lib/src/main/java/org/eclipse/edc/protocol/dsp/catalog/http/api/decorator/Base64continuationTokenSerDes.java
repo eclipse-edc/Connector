@@ -25,6 +25,10 @@ import org.eclipse.edc.transform.spi.TypeTransformerRegistry;
 import java.io.ByteArrayInputStream;
 import java.util.Base64;
 
+/**
+ * Serializes the query spec of a continuation token as URL-safe base64 without padding, so that the token can be put
+ * in the query string of a link as it is.
+ */
 public class Base64continuationTokenSerDes implements ContinuationTokenSerDes {
 
     private final TypeTransformerRegistry typeTransformerRegistry;
@@ -40,18 +44,26 @@ public class Base64continuationTokenSerDes implements ContinuationTokenSerDes {
         return typeTransformerRegistry.transform(querySpec, JsonObject.class)
                 .map(Object::toString)
                 .map(String::getBytes)
-                .map(Base64.getEncoder()::encodeToString);
+                .map(Base64.getUrlEncoder().withoutPadding()::encodeToString);
     }
 
     @Override
     public Result<JsonObject> deserialize(String serialized) {
         try {
-            var decode = Base64.getDecoder().decode(serialized);
+            var decode = Base64.getUrlDecoder().decode(toUrlSafeAlphabet(serialized));
             var jsonObject = Json.createReader(new ByteArrayInputStream(decode)).readObject();
             return jsonLd.expand(jsonObject);
         } catch (Exception e) {
             return Result.failure("Cannot deserialize continuationToken: " + e.getMessage());
         }
 
+    }
+
+    /**
+     * Tokens issued before the URL-safe alphabet use '+' and '/', and a '+' sent unencoded in a query string is
+     * decoded as a space.
+     */
+    private String toUrlSafeAlphabet(String token) {
+        return token.replace(' ', '-').replace('+', '-').replace('/', '_');
     }
 }

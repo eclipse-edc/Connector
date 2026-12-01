@@ -27,11 +27,14 @@ import java.util.stream.Stream;
 public interface DatasetResolver {
 
     /**
-     * Resolves {@link Dataset}s given the {@link ParticipantAgent} and a {@link QuerySpec}
+     * Resolves {@link Dataset}s given the {@link ParticipantAgent} and a {@link QuerySpec}. The datasets are returned by
+     * ascending id, whatever the sort of the query spec, and an {@code id > <x>} criterion of the query spec selects the
+     * datasets whose id follows {@code x} in that order, so that a page can be continued with an
+     * {@code id > <last id>} criterion. The sort field and sort order of the query spec are not applied.
      *
      * @param agent     the participant agent that requested the dataset.
-     * @param querySpec the query spec for filtering and pagination.
-     * @return a stream of datasets.
+     * @param querySpec the query spec for filtering and pagination. Its sort field and sort order are ignored.
+     * @return a stream of datasets, by ascending id.
      */
     @NotNull
     Stream<Dataset> query(ParticipantContext participantContext, ParticipantAgent agent, QuerySpec querySpec, String protocol);

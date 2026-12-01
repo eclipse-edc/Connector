@@ -30,10 +30,14 @@ import org.eclipse.edc.participant.spi.ParticipantAgent;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.policy.model.PolicyType;
+import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.query.Criterion;
 import org.eclipse.edc.spi.query.CriterionOperatorRegistry;
 import org.eclipse.edc.spi.query.QuerySpec;
+import org.eclipse.edc.spi.query.SortOrder;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -42,12 +46,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static java.lang.Integer.MAX_VALUE;
+import static java.util.stream.Collectors.toSet;
+import static org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIdCompatibility.ASSET_ID_FIELD;
 import static org.eclipse.edc.jsonld.spi.PropertyAndTypeNames.DCAT_ENDPOINT_URL_ATTRIBUTE;
 import static org.eclipse.edc.participantcontext.spi.types.ParticipantResource.filterByParticipantContextId;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
+import static org.eclipse.edc.spi.query.Criterion.criterion;
 
 public class DatasetResolverImpl implements DatasetResolver {
+
+    /**
+     * How many assets are read with a single query.
+     */
+    static final int ASSET_CHUNK_SIZE = 1000;
 
     private final ContractDefinitionResolver contractDefinitionResolver;
     private final AssetIndex assetIndex;
@@ -76,14 +87,9 @@ public class DatasetResolverImpl implements DatasetResolver {
             return Stream.empty();
         }
 
-        var assetsQuery = QuerySpec.Builder.newInstance()
-                .offset(0).limit(MAX_VALUE).filter(querySpec.getFilterExpression())
-                .filter(filterByParticipantContextId(participantContext.getId()))
-                .build();
-
         var matcher = new ContractDefinitionMatcher(contractDefinitions, criterionOperatorRegistry);
         // the datasets are only built for the requested page: the offers are enough to know which assets are part of it
-        return assetIndex.queryAssets(assetsQuery)
+        return assetsByAscendingId(participantContext.getId(), querySpec.getFilterExpression())
                 .map(asset -> new AssetOffers(asset, offers(matcher.matching(asset), resolved.policies())))
                 .filter(AssetOffers::hasOffers)
                 .skip(querySpec.getOffset())
@@ -106,6 +112,47 @@ public class DatasetResolverImpl implements DatasetResolver {
                 .filter(AssetOffers::hasOffers)
                 .map(assetOffers -> toDataset(assetOffers, protocol))
                 .orElse(null);
+    }
+
+    /**
+     * The assets of the participant context that match the filter, by ascending id. They are read in chunks of
+     * {@link #ASSET_CHUNK_SIZE}, each one starting after the last id of the previous one, so that every query has a
+     * limit and the store can read them in id order from its index, and only the chunks that are consumed are read.
+     */
+    private Stream<Asset> assetsByAscendingId(String participantContextId, List<Criterion> filter) {
+        return Stream.iterate(assetsAfter(participantContextId, filter, null),
+                        chunk -> !chunk.isEmpty(),
+                        chunk -> chunk.size() < ASSET_CHUNK_SIZE ? List.of() : nextChunk(participantContextId, filter, chunk))
+                .flatMap(List::stream);
+    }
+
+    /**
+     * The chunk after the given one. It must not contain any asset of the given one: an asset index that does not apply
+     * the {@code id >} criterion or the sort by id would otherwise return the same assets again, forever.
+     */
+    private List<Asset> nextChunk(String participantContextId, List<Criterion> filter, List<Asset> previous) {
+        var lastId = previous.get(previous.size() - 1).getId();
+        var next = assetsAfter(participantContextId, filter, lastId);
+        var previousIds = previous.stream().map(Asset::getId).collect(toSet());
+        if (next.stream().map(Asset::getId).anyMatch(previousIds::contains)) {
+            throw new EdcException(("The asset index returned assets that are not after the id '%s': it has to apply the " +
+                    "'%s >' criterion and the sort by '%s' (see AssetIndex#queryAssets)").formatted(lastId, ASSET_ID_FIELD, ASSET_ID_FIELD));
+        }
+        return next;
+    }
+
+    private List<Asset> assetsAfter(String participantContextId, List<Criterion> filter, @Nullable String lastId) {
+        var query = QuerySpec.Builder.newInstance()
+                .offset(0).limit(ASSET_CHUNK_SIZE)
+                .sortField(ASSET_ID_FIELD).sortOrder(SortOrder.ASC)
+                .filter(filter)
+                .filter(filterByParticipantContextId(participantContextId));
+        if (lastId != null) {
+            query.filter(criterion(ASSET_ID_FIELD, ">", lastId));
+        }
+        try (var assets = assetIndex.queryAssets(query.build())) {
+            return assets.toList();
+        }
     }
 
     private Dataset.Builder<?, ?> buildDataset(Asset asset) {

@@ -33,8 +33,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.URLDecoder;
 import java.util.List;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.VALUE;
@@ -86,6 +88,32 @@ class Base64ContinuationTokenSerDesTest {
                         assertThat(jsonObject.getJsonArray(EDC_QUERY_SPEC_FILTER_EXPRESSION)).hasSize(1);
                     });
                 });
+    }
+
+    @Test
+    void serialize_shouldBeSafeInQueryString_whenFilterHasGreaterThan() {
+        // limit 5 and an "id >" criterion put the ">" where the standard base64 alphabet encodes it as '+'
+        var querySpec = QuerySpec.Builder.newInstance().offset(0).limit(5)
+                .filter(Criterion.criterion("id", ">", "4"))
+                .build();
+
+        assertThat(serDes.serialize(querySpec)).isSucceeded().satisfies(serialized -> {
+            assertThat(java.util.Base64.getEncoder().encodeToString(java.util.Base64.getUrlDecoder().decode(serialized))).contains("+");
+            assertThat(URLDecoder.decode(serialized, UTF_8)).isEqualTo(serialized);
+            assertThat(serDes.deserialize(serialized)).isSucceeded().satisfies(jsonObject ->
+                    assertThat(jsonObject.getJsonArray(EDC_QUERY_SPEC_FILTER_EXPRESSION)).hasSize(1));
+        });
+    }
+
+    @Test
+    void deserialize_shouldAcceptTheStandardAlphabet_whenPlusWasDecodedAsSpace() {
+        var querySpec = QuerySpec.Builder.newInstance().offset(0).limit(5)
+                .filter(Criterion.criterion("id", ">", "4"))
+                .build();
+        var standard = java.util.Base64.getEncoder().encodeToString(java.util.Base64.getUrlDecoder().decode(serDes.serialize(querySpec).getContent()));
+
+        assertThat(serDes.deserialize(standard)).isSucceeded();
+        assertThat(serDes.deserialize(standard.replace('+', ' '))).isSucceeded();
     }
 
     @Test

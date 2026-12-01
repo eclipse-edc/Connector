@@ -17,6 +17,7 @@ package org.eclipse.edc.connector.controlplane.catalog;
 import org.eclipse.edc.connector.controlplane.asset.spi.domain.Asset;
 import org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIndex;
 import org.eclipse.edc.connector.controlplane.catalog.spi.ContractDefinitionResolver;
+import org.eclipse.edc.connector.controlplane.catalog.spi.Dataset;
 import org.eclipse.edc.connector.controlplane.catalog.spi.DatasetResolver;
 import org.eclipse.edc.connector.controlplane.catalog.spi.ResolvedContractDefinitions;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.offer.ContractDefinition;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.ArgumentsProvider;
 import org.junit.jupiter.params.provider.ArgumentsSource;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -52,10 +54,14 @@ import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.stream.IntStream.range;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.eclipse.edc.connector.controlplane.catalog.DatasetResolverImpl.ASSET_CHUNK_SIZE;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -73,7 +79,7 @@ class DatasetResolverImplIntegrationTest {
         PolicyDefinitionStore policyStore = mock();
         var criterionOperatorRegistry = CriterionOperatorRegistryImpl.ofDefaults();
         criterionOperatorRegistry.registerPropertyLookup(new AssetPropertyLookup(mock()));
-        assetIndex = new InMemoryAssetIndex(criterionOperatorRegistry, mock());
+        assetIndex = spy(new InMemoryAssetIndex(criterionOperatorRegistry, mock()));
         resolver = new DatasetResolverImpl(
                 contractDefinitionResolver,
                 assetIndex,
@@ -209,6 +215,54 @@ class DatasetResolverImplIntegrationTest {
         var datasets = resolver.query(createParticipantContext(), createAgent(), querySpec, "protocol");
 
         assertThat(datasets).isEmpty();
+    }
+
+    @Test
+    void query_shouldReturnDatasetsByAscendingId_acrossChunks() {
+        var count = 2 * ASSET_CHUNK_SIZE + 10;
+        range(0, count).mapToObj(i -> createAsset("asset-" + (count - i)).build()).forEach(assetIndex::create);
+        var catchAllDefinition = getContractDefBuilder("def1").build();
+        when(contractDefinitionResolver.resolveFor(any(), isA(ParticipantAgent.class))).thenReturn(new ResolvedContractDefinitions(List.of(catchAllDefinition)));
+
+        var datasets = resolver.query(createParticipantContext(), createAgent(), QuerySpec.max(), "protocol").toList();
+
+        var expected = range(1, count + 1).mapToObj(i -> "asset-" + i).sorted().toList();
+        assertThat(datasets).extracting(Dataset::getId).containsExactlyElementsOf(expected);
+        verify(assetIndex, times(3)).queryAssets(any());
+    }
+
+    @Test
+    void query_shouldOnlyReadTheChunksThatThePageNeeds() {
+        range(0, 2 * ASSET_CHUNK_SIZE).mapToObj(i -> createAsset("asset-" + i).build()).forEach(assetIndex::create);
+        var catchAllDefinition = getContractDefBuilder("def1").build();
+        when(contractDefinitionResolver.resolveFor(any(), isA(ParticipantAgent.class))).thenReturn(new ResolvedContractDefinitions(List.of(catchAllDefinition)));
+
+        var datasets = resolver.query(createParticipantContext(), createAgent(), QuerySpec.Builder.newInstance().limit(10).build(), "protocol").toList();
+
+        assertThat(datasets).hasSize(10);
+        verify(assetIndex, times(1)).queryAssets(any());
+    }
+
+    @Test
+    void query_shouldReturnEveryDatasetOnce_whenWalkingThePagesAfterTheLastId() {
+        var assets = range(0, 2 * ASSET_CHUNK_SIZE + 10).mapToObj(i -> createAsset("asset-" + i).build()).toList();
+        assets.forEach(assetIndex::create);
+        var everyThirdAsset = assets.stream().filter(asset -> Integer.parseInt(asset.getId().substring(6)) % 3 == 0).toList();
+        var definition = getContractDefBuilder("def1").assetsSelector(selectorFrom(everyThirdAsset)).build();
+        when(contractDefinitionResolver.resolveFor(any(), isA(ParticipantAgent.class))).thenReturn(new ResolvedContractDefinitions(List.of(definition)));
+
+        var walked = new ArrayList<String>();
+        var page = QuerySpec.Builder.newInstance().limit(70).build();
+        while (true) {
+            var datasets = resolver.query(createParticipantContext(), createAgent(), page, "protocol").toList();
+            datasets.stream().map(Dataset::getId).forEach(walked::add);
+            if (datasets.size() < 70) {
+                break;
+            }
+            page = QuerySpec.Builder.newInstance().limit(70).filter(new Criterion("id", ">", datasets.get(datasets.size() - 1).getId())).build();
+        }
+
+        assertThat(walked).containsExactlyElementsOf(everyThirdAsset.stream().map(Asset::getId).sorted().toList());
     }
 
     @NotNull
