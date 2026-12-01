@@ -44,6 +44,14 @@ class QuerySpecTest {
     }
 
     @Test
+    void unlimited_shouldNotLimitTheResults() {
+        var spec = QuerySpec.Builder.newInstance().limit(10).unlimited().build();
+
+        assertThat(spec.getLimit()).isEqualTo(Integer.MAX_VALUE);
+        assertThat(spec.getOffset()).isEqualTo(0);
+    }
+
+    @Test
     void verify_filterExprNull() {
         List<Criterion> filter = null;
         var qs = QuerySpec.Builder.newInstance().filter(filter).build();

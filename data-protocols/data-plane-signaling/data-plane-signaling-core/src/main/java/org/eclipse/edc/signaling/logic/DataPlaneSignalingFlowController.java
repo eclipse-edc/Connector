@@ -285,7 +285,7 @@ public class DataPlaneSignalingFlowController implements DataFlowController {
     }
 
     private @NotNull Set<String> transferTypes(String participantContextId, List<String> profiles) {
-        return selectorClient.search(queryByParticipantContextId(participantContextId).limit(Integer.MAX_VALUE).build())
+        return selectorClient.search(queryByParticipantContextId(participantContextId).unlimited().build())
                 .map(Collection::stream)
                 .map(dataPlane -> dataPlane.map(DataPlaneInstance::getAllowedTransferTypes)
                         .filter(allowedTransferTypes -> profiles.isEmpty() || !Collections.disjoint(allowedTransferTypes, profiles))
