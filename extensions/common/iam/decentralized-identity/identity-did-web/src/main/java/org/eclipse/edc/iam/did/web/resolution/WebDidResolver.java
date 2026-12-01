@@ -106,6 +106,9 @@ public class WebDidResolver implements DidResolver {
                 return Result.failure("Error resolving DID %s: %s".formatted(didKey, content.getFailureDetail()));
             }
             var didDocument = mapper.readValue(content.getContent(), DidDocument.class);
+            if (!didKey.equals(didDocument.getId())) {
+                return Result.failure("DID document id '%s' does not match the resolved DID %s".formatted(didDocument.getId(), didKey));
+            }
             return Result.success(didDocument);
         } catch (IOException e) {
             // the body could not be read (e.g. the call timed out), the DID may be resolved later
