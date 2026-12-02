@@ -14,11 +14,14 @@
 
 package org.eclipse.edc.connector.controlplane.services.spi.catalog;
 
+import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.response.StatusResult;
 
 import java.util.concurrent.CompletableFuture;
+
+import static org.eclipse.edc.spi.response.ResponseStatus.FATAL_ERROR;
 
 public interface CatalogService {
 
@@ -32,6 +35,25 @@ public interface CatalogService {
      * @return the provider's catalog
      */
     CompletableFuture<StatusResult<byte[]>> requestCatalog(ParticipantContext participantContext, String counterPartyId, String counterPartyAddress, String protocol, QuerySpec querySpec, String... additionalScopes);
+
+    /**
+     * Return a page of the catalog of a provider, with the queries of its pagination links. The request is sent with
+     * its query spec and, when it has one, its pagination query (the query of a pagination link of a previous page).
+     * The default implementation does not support pagination queries: it fails for a request with one, and returns
+     * no pagination links.
+     *
+     * @param participantContext the participant context that requests the catalog.
+     * @param request            the catalog request.
+     * @return the page of the provider's catalog.
+     */
+    default CompletableFuture<StatusResult<CatalogPage>> requestCatalogPage(ParticipantContext participantContext, CatalogRequest request) {
+        if (request.getPaginationQuery() != null) {
+            return CompletableFuture.completedFuture(StatusResult.failure(FATAL_ERROR, "This catalog service does not support pagination queries"));
+        }
+        return requestCatalog(participantContext, request.getCounterPartyId(), request.getCounterPartyAddress(), request.getProtocol(),
+                request.getQuerySpec(), request.getAdditionalScopes().toArray(new String[0]))
+                .thenApply(result -> result.map(catalog -> new CatalogPage(catalog, null, null)));
+    }
 
     /**
      * Return the dataset

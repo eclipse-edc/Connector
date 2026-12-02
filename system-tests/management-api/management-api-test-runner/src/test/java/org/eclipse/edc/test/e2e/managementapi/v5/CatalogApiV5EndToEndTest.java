@@ -49,15 +49,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static io.restassured.http.ContentType.JSON;
 import static jakarta.json.Json.createArrayBuilder;
 import static jakarta.json.Json.createObjectBuilder;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.CONTEXT;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.ID;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
@@ -66,6 +69,8 @@ import static org.eclipse.edc.spi.constants.CoreConstants.EDC_CONNECTOR_MANAGEME
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.notNullValue;
+import static org.hamcrest.CoreMatchers.nullValue;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesRegex;
@@ -572,6 +577,104 @@ public class CatalogApiV5EndToEndTest {
                     .body(matchesRegex("(?s).*Required scope.*management-api:catalog:read.*missing.*"));
         }
 
+
+        @Test
+        void requestCatalog_shouldWalkTheCatalogThroughThePaginationHeader(ManagementEndToEndV5TestContext context, AssetIndex assetIndex,
+                                                                           PolicyDefinitionStore policyDefinitionStore,
+                                                                           ContractDefinitionStore contractDefinitionStore) {
+            var group = UUID.randomUUID().toString();
+            var assetIds = IntStream.range(0, 7).mapToObj(i -> group + "-" + i).toList();
+            assetIds.forEach(id -> assetIndex.create(createAssetBuilder(id).property(EDC_NAMESPACE + "group", group).build()));
+            createContractOffer(policyDefinitionStore, contractDefinitionStore, List.of());
+
+            var datasetIds = new ArrayList<String>();
+            var pages = 0;
+            String paginationQuery = null;
+            do {
+                var response = context.baseRequest(participantTokenJwt)
+                        .contentType(JSON)
+                        .body(paginatedCatalogRequest(context, context.providerProtocolUrl(COUNTER_PARTY_ID, context.profile()), COUNTER_PARTY_ID, group, 0, paginationQuery))
+                        .post("/v5/participants/%s/catalog/request".formatted(PARTICIPANT_CONTEXT_ID))
+                        .then()
+                        .log().ifValidationFails()
+                        .statusCode(200)
+                        .contentType(JSON)
+                        .header("Access-Control-Expose-Headers", containsString("Edc-Pagination-Next"))
+                        .extract();
+                datasetIds.addAll(response.jsonPath().getList("dataset.'@id'", String.class));
+                paginationQuery = response.header("Edc-Pagination-Next");
+                pages++;
+            } while (paginationQuery != null && pages < 10);
+
+            assertThat(pages).isEqualTo(3);
+            assertThat(datasetIds).containsExactlyElementsOf(assetIds);
+        }
+
+        @Test
+        void requestCatalog_shouldReturnThePreviousPage_throughThePaginationHeader(ManagementEndToEndV5TestContext context, AssetIndex assetIndex,
+                                                                                  PolicyDefinitionStore policyDefinitionStore,
+                                                                                  ContractDefinitionStore contractDefinitionStore) {
+            var group = UUID.randomUUID().toString();
+            var assetIds = IntStream.range(0, 7).mapToObj(i -> group + "-" + i).toList();
+            assetIds.forEach(id -> assetIndex.create(createAssetBuilder(id).property(EDC_NAMESPACE + "group", group).build()));
+            createContractOffer(policyDefinitionStore, contractDefinitionStore, List.of());
+
+            var previousPage = context.baseRequest(participantTokenJwt)
+                    .contentType(JSON)
+                    .body(paginatedCatalogRequest(context, context.providerProtocolUrl(COUNTER_PARTY_ID, context.profile()), COUNTER_PARTY_ID, group, 3, null))
+                    .post("/v5/participants/%s/catalog/request".formatted(PARTICIPANT_CONTEXT_ID))
+                    .then()
+                    .log().ifValidationFails()
+                    .statusCode(200)
+                    .body("dataset.'@id'", contains(assetIds.subList(3, 6).toArray()))
+                    .header("Edc-Pagination-Prev", notNullValue())
+                    .extract().header("Edc-Pagination-Prev");
+
+            context.baseRequest(participantTokenJwt)
+                    .contentType(JSON)
+                    .body(paginatedCatalogRequest(context, context.providerProtocolUrl(COUNTER_PARTY_ID, context.profile()), COUNTER_PARTY_ID, group, 3, previousPage))
+                    .post("/v5/participants/%s/catalog/request".formatted(PARTICIPANT_CONTEXT_ID))
+                    .then()
+                    .log().ifValidationFails()
+                    .statusCode(200)
+                    .body("dataset.'@id'", contains(assetIds.subList(0, 3).toArray()))
+                    .header("Edc-Pagination-Prev", nullValue());
+        }
+
+        @Test
+        void requestCatalog_shouldReturnBadRequest_whenPaginationQueryIsInvalid(ManagementEndToEndV5TestContext context) {
+            context.baseRequest(participantTokenJwt)
+                    .contentType(JSON)
+                    .body(paginatedCatalogRequest(context, context.providerProtocolUrl(COUNTER_PARTY_ID, context.profile()), COUNTER_PARTY_ID, "any", 0, "continuationToken=a#b"))
+                    .post("/v5/participants/%s/catalog/request".formatted(PARTICIPANT_CONTEXT_ID))
+                    .then()
+                    .log().ifValidationFails()
+                    .statusCode(400);
+        }
+
+        private String paginatedCatalogRequest(ManagementEndToEndV5TestContext context, String counterPartyAddress, String counterPartyId, String group, int offset,
+                                               String paginationQuery) {
+            var querySpec = createObjectBuilder()
+                    .add(TYPE, "QuerySpec")
+                    .add("offset", offset)
+                    .add("limit", 3)
+                    .add("filterExpression", createArrayBuilder().add(createObjectBuilder()
+                            .add(TYPE, "Criterion")
+                            .add("operandLeft", EDC_NAMESPACE + "group")
+                            .add("operator", "=")
+                            .add("operandRight", group)));
+            var requestBody = createObjectBuilder()
+                    .add(CONTEXT, createArrayBuilder().add(EDC_CONNECTOR_MANAGEMENT_CONTEXT_V2))
+                    .add(TYPE, "CatalogRequest")
+                    .add("counterPartyAddress", counterPartyAddress)
+                    .add("counterPartyId", counterPartyId)
+                    .add("profile", context.profile())
+                    .add("querySpec", querySpec);
+            if (paginationQuery != null) {
+                requestBody.add("paginationQuery", paginationQuery);
+            }
+            return requestBody.build().toString();
+        }
 
         private void createContractOffer(PolicyDefinitionStore policyStore, ContractDefinitionStore contractDefStore, List<Criterion> assetsSelectorCritera) {
 

@@ -22,15 +22,24 @@ import org.eclipse.edc.transform.spi.TransformerContext;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.regex.Pattern;
+
 import static java.util.Optional.ofNullable;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_ADDITIONAL_SCOPES;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_COUNTER_PARTY_ADDRESS;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_COUNTER_PARTY_ID;
+import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_PAGINATION_QUERY;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_PROFILE;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_PROTOCOL;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_QUERY_SPEC;
 
 public class JsonObjectToCatalogRequestTransformer extends JsonLdToModelTransformer<JsonObject, CatalogRequest> {
+
+    /**
+     * The pagination query is appended to the provider's URL as it is: it must not end the URL early ({@code #}) or
+     * contain characters that cannot be in a URL.
+     */
+    private static final Pattern PAGINATION_QUERY = Pattern.compile("[^?#\\s\\p{Cntrl}][^#\\s\\p{Cntrl}]*");
 
     public JsonObjectToCatalogRequestTransformer() {
         super(JsonObject.class, CatalogRequest.class);
@@ -57,6 +66,19 @@ public class JsonObjectToCatalogRequestTransformer extends JsonLdToModelTransfor
 
         ofNullable(transformString(object.get(CATALOG_REQUEST_PROTOCOL), context)).ifPresent(builder::protocol);
         ofNullable(transformString(object.get(CATALOG_REQUEST_PROFILE), context)).ifPresent(builder::profile);
+        var paginationQuery = transformString(object.get(CATALOG_REQUEST_PAGINATION_QUERY), context);
+        if (paginationQuery != null) {
+            if (!PAGINATION_QUERY.matcher(paginationQuery).matches()) {
+                context.problem()
+                        .invalidProperty()
+                        .property(CATALOG_REQUEST_PAGINATION_QUERY)
+                        .value(paginationQuery)
+                        .error("must be the query of a pagination link as the provider sent it: not empty, without '?' at the start, '#', whitespace or control characters")
+                        .report();
+                return null;
+            }
+            builder.paginationQuery(paginationQuery);
+        }
 
         ofNullable(object.getJsonArray(CATALOG_REQUEST_ADDITIONAL_SCOPES))
                 .ifPresent(ja -> builder.additionalScopes(ja.stream().map(this::nodeValue).toList()));

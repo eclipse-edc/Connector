@@ -24,6 +24,7 @@ import org.eclipse.edc.json.JsonMapperFactory;
 import org.eclipse.edc.jsonld.TitaniumJsonLd;
 import org.eclipse.edc.junit.annotations.ComponentTest;
 import org.eclipse.edc.spi.message.Range;
+import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.response.StatusResult;
 import org.eclipse.edc.transform.TypeTransformerRegistryImpl;
 import org.eclipse.edc.transform.spi.TypeTransformerRegistry;
@@ -50,6 +51,7 @@ import static org.eclipse.edc.spi.response.ResponseStatus.ERROR_RETRY;
 import static org.eclipse.edc.spi.response.ResponseStatus.FATAL_ERROR;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -61,6 +63,7 @@ class PagingCatalogFetcherTest {
 
     private static final String PARTICIPANT_CONTEXT_ID = "participant-context-id";
     private final ProtocolRemoteMessageDispatcher messageDispatcherMock = mock();
+    private final Monitor monitor = mock();
     private final ObjectMapper objectMapper = JsonMapperFactory.defaultJsonMapper();
     private final TypeTransformerRegistry typeTransformerRegistry = new TypeTransformerRegistryImpl(mock());
     private PagingCatalogFetcher fetcher;
@@ -69,7 +72,7 @@ class PagingCatalogFetcherTest {
     void setup() {
         registerTransformers(typeTransformerRegistry);
 
-        fetcher = new PagingCatalogFetcher(messageDispatcherMock, mock(), objectMapper,
+        fetcher = new PagingCatalogFetcher(messageDispatcherMock, monitor, objectMapper,
                 typeTransformerRegistry, new TitaniumJsonLd(mock()));
     }
 
@@ -191,6 +194,18 @@ class PagingCatalogFetcherTest {
 
         assertThat(catalog).succeedsWithin(timeout()).satisfies(c -> assertThat(datasetIds(c)).isEqualTo(ids(0, 3)));
         requests(1);
+        verify(monitor).warning(contains("has no query that can be followed"));
+    }
+
+    @Test
+    void fetchAll_shouldWarnAndRequestByOffset_whenTheNextLinkIsNotValid() throws JacksonException {
+        respond(page(catalog(0, 5), "<http://provider/catalog request?continuationToken=a>; rel=\"next\""), page(catalog(5, 2)));
+
+        var catalog = fetcher.fetch(PARTICIPANT_CONTEXT_ID, createRequest(), 0, 5);
+
+        assertThat(catalog).succeedsWithin(timeout()).satisfies(c -> assertThat(datasetIds(c)).isEqualTo(ids(0, 7)));
+        assertThat(requests(2)).extracting(CatalogRequestMessage::getPaginationQuery).containsOnlyNulls();
+        verify(monitor).warning(contains("has no query that can be followed"));
     }
 
     @SafeVarargs

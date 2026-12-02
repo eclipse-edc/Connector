@@ -23,11 +23,13 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.container.AsyncResponse;
 import jakarta.ws.rs.container.Suspended;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import org.eclipse.edc.api.auth.spi.AuthorizationService;
 import org.eclipse.edc.api.auth.spi.RequiredScope;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest;
 import org.eclipse.edc.connector.controlplane.catalog.spi.DatasetRequest;
+import org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogPage;
 import org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogService;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
@@ -41,10 +43,13 @@ import org.eclipse.edc.web.spi.exception.ValidationFailureException;
 import org.eclipse.edc.web.spi.validation.SchemaType;
 
 import java.util.List;
+import java.util.concurrent.CompletionException;
 
 import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_TYPE_TERM;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.DatasetRequest.DATASET_REQUEST_TYPE_TERM;
+import static org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogPage.NEXT_PAGINATION_QUERY_HEADER;
+import static org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogPage.PREVIOUS_PAGINATION_QUERY_HEADER;
 import static org.eclipse.edc.validator.spi.Violation.violation;
 import static org.eclipse.edc.web.spi.exception.ServiceResultHandler.exceptionMapper;
 
@@ -83,14 +88,12 @@ public class CatalogApiV5Controller implements CatalogApiV5 {
         var request = transformerRegistry.transform(requestBody, CatalogRequest.class)
                 .orElseThrow(InvalidRequestException::new);
 
-        var scopes = request.getAdditionalScopes().toArray(new String[0]);
-
         checkProfile(participantContextId, request.getProfile());
 
-        service.requestCatalog(participantContext, request.getCounterPartyId(), request.getCounterPartyAddress(), request.getProtocol(), request.getQuerySpec(), scopes)
+        service.requestCatalogPage(participantContext, request)
                 .whenComplete((result, throwable) -> {
                     try {
-                        response.resume(toResponse(result, throwable));
+                        response.resume(toCatalogResponse(result, throwable));
                     } catch (Throwable mapped) {
                         response.resume(mapped);
                     }
@@ -144,7 +147,24 @@ public class CatalogApiV5Controller implements CatalogApiV5 {
                 .orElseThrow(exceptionMapper(ParticipantContext.class, participantContextId));
     }
 
-    private byte[] toResponse(StatusResult<byte[]> result, Throwable throwable) throws Throwable {
+    /**
+     * The provider's catalog, with the queries of its pagination links in the {@link CatalogPage#NEXT_PAGINATION_QUERY_HEADER}
+     * and {@link CatalogPage#PREVIOUS_PAGINATION_QUERY_HEADER} headers, exposed to browser clients.
+     */
+    private Response toCatalogResponse(StatusResult<CatalogPage> result, Throwable throwable) throws Throwable {
+        var page = toResponse(result, throwable);
+        var response = Response.ok(page.catalog())
+                .header("Access-Control-Expose-Headers", NEXT_PAGINATION_QUERY_HEADER + ", " + PREVIOUS_PAGINATION_QUERY_HEADER);
+        if (page.nextPaginationQuery() != null) {
+            response.header(NEXT_PAGINATION_QUERY_HEADER, page.nextPaginationQuery());
+        }
+        if (page.previousPaginationQuery() != null) {
+            response.header(PREVIOUS_PAGINATION_QUERY_HEADER, page.previousPaginationQuery());
+        }
+        return response.build();
+    }
+
+    private <T> T toResponse(StatusResult<T> result, Throwable throwable) throws Throwable {
         if (throwable == null) {
             if (result.succeeded()) {
                 return result.getContent();
@@ -152,8 +172,10 @@ public class CatalogApiV5Controller implements CatalogApiV5 {
                 throw new BadGatewayException(result.getFailureDetail());
             }
         } else {
-            if (throwable instanceof EdcException || throwable.getCause() instanceof EdcException) {
-                throw new BadGatewayException(throwable.getMessage());
+            // a failure of a dependent stage comes wrapped in a CompletionException, whose message is the cause's toString
+            var cause = throwable instanceof CompletionException && throwable.getCause() != null ? throwable.getCause() : throwable;
+            if (cause instanceof EdcException || cause.getCause() instanceof EdcException) {
+                throw new BadGatewayException(cause.getMessage());
             } else {
                 throw throwable;
             }

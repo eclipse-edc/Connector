@@ -18,8 +18,11 @@ import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest;
 import org.eclipse.edc.spi.query.QuerySpec;
+import org.eclipse.edc.transform.spi.ProblemBuilder;
 import org.eclipse.edc.transform.spi.TransformerContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -27,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_ADDITIONAL_SCOPES;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_COUNTER_PARTY_ADDRESS;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_COUNTER_PARTY_ID;
+import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_PAGINATION_QUERY;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_PROFILE;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_PROTOCOL;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_QUERY_SPEC;
@@ -34,6 +38,7 @@ import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.jsonld.test.TestJsonLd.expand;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -173,6 +178,39 @@ class JsonObjectToCatalogRequestTransformerTest {
         assertThat(result).isNotNull();
         assertThat(result.getQuerySpec()).isEqualTo(null);
         verifyNoInteractions(context);
+    }
+
+    @Test
+    void transform_shouldReadThePaginationQuery() {
+        var json = Json.createObjectBuilder()
+                .add(TYPE, CATALOG_REQUEST_TYPE)
+                .add(CATALOG_REQUEST_PROTOCOL, "protocol")
+                .add(CATALOG_REQUEST_COUNTER_PARTY_ADDRESS, "http://provider/url")
+                .add(CATALOG_REQUEST_PAGINATION_QUERY, "continuationToken=a+b/c%2B==&x=y")
+                .build();
+
+        var result = transformer.transform(expand(json), context);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getPaginationQuery()).isEqualTo("continuationToken=a+b/c%2B==&x=y");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "?continuationToken=a", "continuationToken=a#b", "continuationToken=a b", "continuationToken=a\nb",
+            "continuationToken=a\r\nHost: other", "continuationToken=a\tb", "continuationToken=a\u0000"})
+    void transform_shouldReportProblem_whenThePaginationQueryIsInvalid(String paginationQuery) {
+        when(context.problem()).thenReturn(new ProblemBuilder(context));
+        var json = Json.createObjectBuilder()
+                .add(TYPE, CATALOG_REQUEST_TYPE)
+                .add(CATALOG_REQUEST_PROTOCOL, "protocol")
+                .add(CATALOG_REQUEST_COUNTER_PARTY_ADDRESS, "http://provider/url")
+                .add(CATALOG_REQUEST_PAGINATION_QUERY, paginationQuery)
+                .build();
+
+        var result = transformer.transform(expand(json), context);
+
+        assertThat(result).isNull();
+        verify(context).reportProblem(contains(CATALOG_REQUEST_PAGINATION_QUERY));
     }
 
 }
