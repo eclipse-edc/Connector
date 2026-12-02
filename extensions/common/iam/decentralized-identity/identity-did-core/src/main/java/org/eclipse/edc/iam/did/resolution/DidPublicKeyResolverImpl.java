@@ -18,6 +18,7 @@ import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKParameterNames;
 import org.eclipse.edc.iam.did.spi.document.DidDocument;
 import org.eclipse.edc.iam.did.spi.document.VerificationMethod;
+import org.eclipse.edc.iam.did.spi.document.VerificationRelationship;
 import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
 import org.eclipse.edc.iam.did.spi.resolution.DidResolverRegistry;
 import org.eclipse.edc.keys.AbstractPublicKeyResolver;
@@ -25,10 +26,11 @@ import org.eclipse.edc.keys.spi.KeyParserRegistry;
 import org.eclipse.edc.spi.result.Result;
 import org.jetbrains.annotations.Nullable;
 
+import java.security.PublicKey;
 import java.text.ParseException;
 import java.util.HashMap;
 import java.util.List;
-import java.util.function.Function;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 import static java.lang.String.format;
@@ -53,7 +55,16 @@ public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implemen
     }
 
     @Override
+    public Result<PublicKey> resolveKey(String id, VerificationRelationship relationship) {
+        return parseKey(id, resolveInternal(id, Objects.requireNonNull(relationship, "relationship")));
+    }
+
+    @Override
     protected Result<String> resolveInternal(String id) {
+        return resolveInternal(id, null);
+    }
+
+    private Result<String> resolveInternal(String id, @Nullable VerificationRelationship relationship) {
         if (id == null) {
             return Result.failure("The provided DID is null");
         }
@@ -68,10 +79,10 @@ public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implemen
         if (matcher.groupCount() > 1) {
             key = matcher.group(GROUP_FRAGMENT);
         }
-        return resolveDidPublicKey(did, id, key);
+        return resolveDidPublicKey(did, id, key, relationship);
     }
 
-    private Result<String> resolveDidPublicKey(String didUrl, String verificationMethodUrl, @Nullable String keyId) {
+    private Result<String> resolveDidPublicKey(String didUrl, String verificationMethodUrl, @Nullable String keyId, @Nullable VerificationRelationship relationship) {
         var didResult = resolverRegistry.resolve(didUrl);
         if (didResult.failed()) {
             return didResult.mapFailure();
@@ -84,11 +95,14 @@ public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implemen
         }
 
         // if there are more than 1 verification methods with the same ID
-        if (verificationMethods.stream().map(verificationMethodIdMapper(didUrl)).distinct().count() != verificationMethods.size()) {
+        if (verificationMethods.stream().map(vm -> absoluteId(didUrl, vm.getId())).distinct().count() != verificationMethods.size()) {
             return Result.failure("Every verification method must have a unique ID");
         }
 
-        var verificationMethod = selectVerificationMethod(verificationMethods, verificationMethodUrl, keyId);
+        // the relationship is checked for the verification method that was selected, it does not take part in the selection
+        var verificationMethod = selectVerificationMethod(verificationMethods, verificationMethodUrl, keyId)
+                .compose(vm -> relationship == null || hasRelationship(didDocument, didUrl, vm, relationship) ? Result.success(vm) :
+                        Result.failure("The verification method is not listed in the '%s' section of the DID document '%s'".formatted(relationship.property(), didUrl)));
         return verificationMethod.compose(vm -> {
             var key = new HashMap<>(vm.getPublicKeyJwk());
             key.put(JWKParameterNames.KEY_ID, vm.getId());
@@ -122,14 +136,19 @@ public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implemen
                 .toList();
     }
 
+    /**
+     * A relationship lists verification methods by their ID. Both the ID of a verification method and its reference in
+     * a relationship may be relative to the DID, so they are compared as absolute DID URLs.
+     */
+    private boolean hasRelationship(DidDocument didDocument, String didUrl, VerificationMethod verificationMethod, VerificationRelationship relationship) {
+        var verificationMethodId = absoluteId(didUrl, verificationMethod.getId());
+        return relationship.verificationMethodIds(didDocument).stream()
+                .filter(Objects::nonNull)
+                .anyMatch(reference -> absoluteId(didUrl, reference).equals(verificationMethodId));
+    }
+
     // If the verification method id is relative uri we map it to didUrl + id
-    private Function<VerificationMethod, String> verificationMethodIdMapper(String didUrl) {
-        return (vm) -> {
-            if (vm.getId().startsWith(didUrl)) {
-                return vm.getId();
-            } else {
-                return didUrl + vm.getId();
-            }
-        };
+    private String absoluteId(String didUrl, String verificationMethodId) {
+        return verificationMethodId.startsWith(didUrl) ? verificationMethodId : didUrl + verificationMethodId;
     }
 }

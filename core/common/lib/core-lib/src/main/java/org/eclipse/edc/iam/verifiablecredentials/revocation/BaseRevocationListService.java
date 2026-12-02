@@ -42,6 +42,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.eclipse.edc.http.spi.FallbackFactories.retryWhenStatusNot2xxOr4xx;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.ASSERTION_METHOD;
 
 /**
  * Service to check if a particular {@link VerifiableCredential} is "valid", where "validity" is defined as not revoked and not suspended nor having
@@ -245,7 +246,8 @@ public abstract class BaseRevocationListService<C extends VerifiableCredential, 
             return objectMapper.readValue(response.body().byteStream(), credentialClass);
         }
 
-        var result = tokenValidationService.validate(response.body().string(), didPublicKeyResolver, List.of());
+        // a status list credential is a credential, so it must be signed with an assertion key of its issuer
+        var result = tokenValidationService.validate(response.body().string(), keyId -> didPublicKeyResolver.resolveKey(keyId, ASSERTION_METHOD), List.of());
         if (result.failed()) {
             throw new IllegalArgumentException("Validation of status list credential JWT failed.");
         }

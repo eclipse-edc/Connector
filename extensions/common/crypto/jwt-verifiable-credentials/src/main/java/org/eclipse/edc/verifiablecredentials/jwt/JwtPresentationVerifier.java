@@ -18,9 +18,9 @@ package org.eclipse.edc.verifiablecredentials.jwt;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.CredentialVerifier;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.JwtPresentationFormat;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.VerifierContext;
+import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialFormat;
 import org.eclipse.edc.jwt.spi.JwtRegisteredClaimNames;
-import org.eclipse.edc.keys.spi.PublicKeyResolver;
 import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.types.TypeManager;
@@ -38,6 +38,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.ASSERTION_METHOD;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.AUTHENTICATION;
+
 /**
  * Computes the cryptographic integrity of a VerifiablePresentation when it's represented as JWT. Internally, for the actual
  * cryptographic computation it uses the generic {@link TokenValidationService} together with {@link TokenValidationRule} objects
@@ -54,6 +57,8 @@ import java.util.Map;
  * <ul>
  *     <li>contain a JWS, that can be verified using the issuer's public key</li>
  *     <li>have in its header a key-id ("kid"), which references the public key in the DID document of the VP-issuer</li>
+ *     <li>be signed with a key that has the matching verification relationship in that DID document: {@code authentication}
+ *     for a VP, {@code assertionMethod} for a VC</li>
  *     <li>contain the following claims:
  *     <ul>
  *         <li>aud: must be equal to this connector's DID</li>
@@ -73,12 +78,12 @@ public class JwtPresentationVerifier implements CredentialVerifier {
     private final String typeContext;
     private final TokenValidationService tokenValidationService;
     private final TokenValidationRulesRegistry tokenValidationRulesRegistry;
-    private final PublicKeyResolver publicKeyResolver;
+    private final DidPublicKeyResolver publicKeyResolver;
 
     /**
      * Verifies the JWT presentation by checking the cryptographic integrity.
      */
-    public JwtPresentationVerifier(TypeManager typeManager, String typeContext, TokenValidationService tokenValidationService, TokenValidationRulesRegistry tokenValidationRulesRegistry, PublicKeyResolver publicKeyResolver) {
+    public JwtPresentationVerifier(TypeManager typeManager, String typeContext, TokenValidationService tokenValidationService, TokenValidationRulesRegistry tokenValidationRulesRegistry, DidPublicKeyResolver publicKeyResolver) {
         this.typeManager = typeManager;
         this.typeContext = typeContext;
         this.tokenValidationService = tokenValidationService;
@@ -107,8 +112,16 @@ public class JwtPresentationVerifier implements CredentialVerifier {
      */
     @Override
     public Result<Void> verify(String serializedJwt, VerifierContext context) {
-        return tokenValidationService.validate(serializedJwt, publicKeyResolver, List.of(verifiableDocumentRule(context)))
+        // the key is resolved before the claims are verified, so the relationship it must have is taken from the unverified claims
+        var relationship = isCredential(serializedJwt) ? ASSERTION_METHOD : AUTHENTICATION;
+        return tokenValidationService.validate(serializedJwt, keyId -> publicKeyResolver.resolveKey(keyId, relationship), List.of(verifiableDocumentRule(context)))
                 .mapEmpty();
+    }
+
+    private boolean isCredential(String serializedJwt) {
+        TokenValidationRule isCredential = (claimToken, additional) -> isCredential(claimToken.getClaims()) ? Result.success() : Result.failure("Not a credential");
+        return tokenValidationService.validate(serializedJwt, TokenValidationService.NO_SIGNATURE_VERIFICATION, List.of(isCredential))
+                .succeeded();
     }
 
     /**

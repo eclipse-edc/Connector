@@ -34,7 +34,14 @@ public abstract class AbstractPublicKeyResolver implements PublicKeyResolver {
 
     @Override
     public Result<PublicKey> resolveKey(String id) {
-        var encodedKeyResult = resolveInternal(id);
+        return parseKey(id, resolveInternal(id));
+    }
+
+    /**
+     * Parses an encoded key that was resolved for the given ID. A failure to resolve or to parse the key is reported
+     * with that ID.
+     */
+    protected Result<PublicKey> parseKey(String id, Result<String> encodedKeyResult) {
         return encodedKeyResult
                 .compose(encodedKey ->
                         registry.parse(encodedKey).compose(pk -> {

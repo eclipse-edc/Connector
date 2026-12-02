@@ -112,6 +112,8 @@ public class CredentialService {
                 .id(did)
                 .verificationMethod(verificationMethods)
                 .capabilityInvocation(capabilityInvocationKeys)
+                // presentations are signed with the generated key
+                .authentication(List.of(ecKey.getKeyID()))
                 .service(List.of(credentialService))
                 .build();
 

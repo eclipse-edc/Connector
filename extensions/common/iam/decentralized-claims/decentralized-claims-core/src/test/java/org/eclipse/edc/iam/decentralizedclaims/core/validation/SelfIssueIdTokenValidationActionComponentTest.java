@@ -22,13 +22,19 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import org.eclipse.edc.iam.decentralizedclaims.core.DcpCoreExtension;
 import org.eclipse.edc.iam.decentralizedclaims.spi.SecureTokenService;
+import org.eclipse.edc.iam.did.resolution.DidPublicKeyResolverImpl;
+import org.eclipse.edc.iam.did.spi.document.DidConstants;
 import org.eclipse.edc.iam.did.spi.document.DidDocument;
+import org.eclipse.edc.iam.did.spi.document.VerificationMethod;
 import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
 import org.eclipse.edc.iam.did.spi.resolution.DidResolverRegistry;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
 import org.eclipse.edc.junit.extensions.DependencyInjectionExtension;
 import org.eclipse.edc.jwt.validation.jti.JtiValidationStore;
+import org.eclipse.edc.keys.KeyParserRegistryImpl;
+import org.eclipse.edc.keys.keyparsers.JwkParser;
+import org.eclipse.edc.keys.spi.KeyParserRegistry;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.system.ExecutorInstrumentation;
@@ -43,6 +49,7 @@ import org.eclipse.edc.transform.spi.TypeTransformerRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -55,7 +62,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.iam.decentralizedclaims.core.DcpCoreExtension.PARTICIPANT_DID;
 import static org.eclipse.edc.iam.decentralizedclaims.spi.TestFunctions.createToken;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -72,11 +78,12 @@ public class SelfIssueIdTokenValidationActionComponentTest {
     private static final ECKeyGenerator EC_KEY_GENERATOR = new ECKeyGenerator(Curve.P_256);
     private final JtiValidationStore storeMock = mock();
     private final TypeTransformerRegistry transformerRegistry = mock();
-    private final DidPublicKeyResolver publicKeyResolver = mock();
     private final DidResolverRegistry didResolverRegistry = mock();
+    private final KeyParserRegistry keyParserRegistry = new KeyParserRegistryImpl();
+    private final DidPublicKeyResolver publicKeyResolver = new DidPublicKeyResolverImpl(keyParserRegistry, didResolverRegistry);
     private final TokenValidationRulesRegistryImpl ruleRegistry = new TokenValidationRulesRegistryImpl();
     private final TokenValidationService tokenValidationService = new TokenValidationServiceImpl();
-    private final SelfIssueIdTokenValidationAction verifier = new SelfIssueIdTokenValidationAction(tokenValidationService, ruleRegistry, publicKeyResolver, (it) -> EXPECTED_AUDIENCE, didResolverRegistry);
+    private final SelfIssueIdTokenValidationAction verifier = new SelfIssueIdTokenValidationAction(tokenValidationService, ruleRegistry, publicKeyResolver, (it) -> EXPECTED_AUDIENCE);
 
     public static ECKey generateEcKey(String kid) {
         try {
@@ -103,13 +110,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
         ));
         when(context.getConfig()).thenReturn(config);
 
-        // default: any DID resolves to a document with all known test keys in capabilityInvocation,
-        // so tests not exercising this specific check are not affected
-        when(didResolverRegistry.resolve(anyString())).thenReturn(Result.success(
-                DidDocument.Builder.newInstance()
-                        .id(CONSUMER_DID)
-                        .capabilityInvocation(List.of(CONSUMER_DID_KEY, "did:web:issuer#key"))
-                        .build()));
+        keyParserRegistry.register(new JwkParser(new ObjectMapper(), mock()));
     }
 
     @Test
@@ -133,7 +134,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .expirationTime(Date.from(Instant.now().plusSeconds(10)))
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isSucceeded();
     }
@@ -150,9 +151,8 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .expirationTime(Date.from(Instant.now().plusSeconds(10)))
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
-        when(didResolverRegistry.resolve(CONSUMER_DID)).thenReturn(Result.success(
-                DidDocument.Builder.newInstance().id(CONSUMER_DID).capabilityInvocation(List.of("did:web:consumer#other-key")).build()));
+        // the key is in the DID document, but it has other verification relationships only
+        publishDidDocument(key, List.of(), List.of(key.getKeyID()));
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed()
                 .detail()
@@ -173,7 +173,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .expirationTime(Date.from(Instant.now().plusSeconds(10)))
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed().detail()
                 .isEqualTo("kid header 'did:web:consumer#key' expected to correlate to 'iss' claim ('wrongIssuer'), but it did not.");
@@ -192,7 +192,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .expirationTime(Date.from(Instant.now().plusSeconds(10)))
                 .build();
 
-        when(publicKeyResolver.resolveKey("did:web:issuer#key")).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed().detail()
                 .isEqualTo("The 'iss' and 'sub' claims must be non-null and identical.");
@@ -211,7 +211,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .expirationTime(Date.from(Instant.now().plusSeconds(10)))
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed().detail()
                 .isEqualTo("Token audience claim (aud -> [unexpectedAudience]) did not contain expected audience: did:web:test");
@@ -229,7 +229,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .expirationTime(Date.from(Instant.now().plusSeconds(10)))
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed().detail()
                 .isEqualTo("The 'token' claim is mandatory and must not be null.");
@@ -246,7 +246,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .audience(EXPECTED_AUDIENCE)
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed().detail()
                 .isEqualTo("Required expiration time (exp) claim is missing in token, The 'token' claim is mandatory and must not be null.");
@@ -266,7 +266,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .claim("sub_jwk", "sub_jwk")
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed().detail()
                 .isEqualTo("The 'sub_jwk' claim must not be present.");
@@ -286,7 +286,7 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .claim("token", "accessToken")
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed().detail()
                 .isEqualTo("Required claim 'jti' not present on the token");
@@ -306,10 +306,30 @@ public class SelfIssueIdTokenValidationActionComponentTest {
                 .claim("token", "accessToken")
                 .build();
 
-        when(publicKeyResolver.resolveKey(CONSUMER_DID_KEY)).thenReturn(Result.success(key.toPublicKey()));
+        publishDidDocument(key, List.of(key.getKeyID()), List.of());
         var token = createToken(claims, key);
         assertThat(verifier.validate(PARTICIPANT_CONTEXT_ID, token)).isFailed().detail()
                 .isEqualTo("Required claim 'iat' not present on the token");
+    }
+
+    /**
+     * Makes the DID of the key resolve to a DID document that contains the key, listed under the given verification relationships.
+     */
+    private void publishDidDocument(ECKey key, List<String> capabilityInvocation, List<String> otherRelationships) {
+        var did = key.getKeyID().substring(0, key.getKeyID().indexOf('#'));
+        var didDocument = DidDocument.Builder.newInstance()
+                .id(did)
+                .verificationMethod(List.of(VerificationMethod.Builder.newInstance()
+                        .id(key.getKeyID())
+                        .type(DidConstants.JSON_WEB_KEY_2020)
+                        .controller(did)
+                        .publicKeyJwk(key.toPublicJWK().toJSONObject())
+                        .build()))
+                .capabilityInvocation(capabilityInvocation)
+                .authentication(otherRelationships)
+                .assertionMethod(otherRelationships)
+                .build();
+        when(didResolverRegistry.resolve(did)).thenReturn(Result.success(didDocument));
     }
 
     /**

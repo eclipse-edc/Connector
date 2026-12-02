@@ -22,13 +22,17 @@ import org.eclipse.edc.iam.did.spi.document.DidConstants;
 import org.eclipse.edc.iam.did.spi.document.DidDocument;
 import org.eclipse.edc.iam.did.spi.document.Service;
 import org.eclipse.edc.iam.did.spi.document.VerificationMethod;
+import org.eclipse.edc.iam.did.spi.document.VerificationRelationship;
 import org.eclipse.edc.iam.did.spi.resolution.DidResolverRegistry;
 import org.eclipse.edc.keys.spi.KeyParserRegistry;
 import org.eclipse.edc.spi.result.Result;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +41,8 @@ import java.util.Scanner;
 
 import static java.lang.String.format;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.ASSERTION_METHOD;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.AUTHENTICATION;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -88,6 +94,14 @@ class DidPublicKeyResolverImplTest {
             throw new RuntimeException(e);
         }
 
+    }
+
+    private DidDocument.Builder addRelationship(DidDocument.Builder builder, VerificationRelationship relationship, String reference) {
+        return switch (relationship) {
+            case AUTHENTICATION -> builder.authentication(List.of(reference));
+            case ASSERTION_METHOD -> builder.assertionMethod(List.of(reference));
+            case CAPABILITY_INVOCATION -> builder.capabilityInvocation(List.of(reference));
+        };
     }
 
     private DidDocument.Builder createDidDocumentBuilder(String verificationMethodId) {
@@ -248,5 +262,125 @@ class DidPublicKeyResolverImplTest {
 
         assertThat(result).isSucceeded().isNotNull();
         verify(resolverRegistry).resolve(DID_URL);
+    }
+
+    @ParameterizedTest
+    @EnumSource(VerificationRelationship.class)
+    void resolveWithRelationship(VerificationRelationship relationship) {
+        var keyId = DID_URL + "#" + KEYID;
+        var didDocument = addRelationship(createDidDocumentBuilder(keyId), relationship, keyId).build();
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        var result = resolver.resolveKey(keyId, relationship);
+
+        assertThat(result).isSucceeded().isNotNull();
+        verify(resolverRegistry).resolve(DID_URL);
+    }
+
+    @ParameterizedTest
+    @EnumSource(VerificationRelationship.class)
+    void resolveWithRelationship_listedUnderOtherRelationshipsOnly(VerificationRelationship relationship) {
+        var keyId = DID_URL + "#" + KEYID;
+        var builder = createDidDocumentBuilder(keyId);
+        Arrays.stream(VerificationRelationship.values())
+                .filter(other -> other != relationship)
+                .forEach(other -> addRelationship(builder, other, keyId));
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(builder.build()));
+
+        var result = resolver.resolveKey(keyId, relationship);
+
+        assertThat(result).isFailed()
+                .detail().contains("The verification method is not listed in the '%s' section of the DID document '%s'".formatted(relationship.property(), DID_URL));
+        assertThat(result.isRetryable()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(VerificationRelationship.class)
+    void resolveWithRelationship_noRelationships(VerificationRelationship relationship) {
+        var keyId = DID_URL + "#" + KEYID;
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(createDidDocument(keyId)));
+
+        assertThat(resolver.resolveKey(keyId, relationship)).isFailed()
+                .detail().contains("is not listed in the '%s' section".formatted(relationship.property()));
+        // the lookup without a relationship still finds the key
+        assertThat(resolver.resolveKey(keyId)).isSucceeded();
+    }
+
+    @Test
+    void resolveWithRelationship_otherVerificationMethodListed() {
+        var keyId = DID_URL + "#" + KEYID;
+        var otherKeyId = DID_URL + "#other-key";
+        var didDocument = createDidDocumentBuilder(keyId)
+                .verificationMethod(List.of(createVerificationMethod(otherKeyId)))
+                .assertionMethod(List.of(otherKeyId))
+                .build();
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        assertThat(resolver.resolveKey(keyId, ASSERTION_METHOD)).isFailed()
+                .detail().contains("is not listed in the 'assertionMethod' section");
+        assertThat(resolver.resolveKey(otherKeyId, ASSERTION_METHOD)).isSucceeded();
+    }
+
+    @Test
+    void resolveWithRelationship_relativeReference() {
+        var keyId = DID_URL + "#" + KEYID;
+        var didDocument = createDidDocumentBuilder(keyId).assertionMethod(List.of("#" + KEYID)).build();
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        var result = resolver.resolveKey(keyId, ASSERTION_METHOD);
+
+        assertThat(result).isSucceeded();
+    }
+
+    @Test
+    void resolveWithRelationship_referenceEqualsVerificationMethodId() {
+        var didDocument = createDidDocumentBuilder(KEYID).authentication(List.of(KEYID)).build();
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        var result = resolver.resolveKey(DID_URL + "#" + KEYID, AUTHENTICATION);
+
+        assertThat(result).isSucceeded();
+    }
+
+    @Test
+    void resolveWithRelationship_referenceToOtherDid() {
+        var keyId = DID_URL + "#" + KEYID;
+        var didDocument = createDidDocumentBuilder(keyId).assertionMethod(List.of("did:web:other.example.com#" + KEYID)).build();
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        var result = resolver.resolveKey(keyId, ASSERTION_METHOD);
+
+        assertThat(result).isFailed().detail().contains("is not listed in the 'assertionMethod' section");
+    }
+
+    @Test
+    void resolveWithRelationship_keyIdIsNull_onlyOneVerificationMethod() {
+        var didDocument = createDidDocumentBuilder(KEYID).authentication(List.of(KEYID)).build();
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        assertThat(resolver.resolveKey(DID_URL, AUTHENTICATION)).isSucceeded();
+        assertThat(resolver.resolveKey(DID_URL, ASSERTION_METHOD)).isFailed()
+                .detail().contains("is not listed in the 'assertionMethod' section");
+    }
+
+    @Test
+    void resolveWithRelationship_verificationMethodNotFound() {
+        var keyId = DID_URL + "#" + KEYID;
+        var didDocument = createDidDocumentBuilder(keyId).assertionMethod(List.of(DID_URL + "#unknown-key")).build();
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        var result = resolver.resolveKey(DID_URL + "#unknown-key", ASSERTION_METHOD);
+
+        assertThat(result).isFailed().detail().contains("No verification method found with key ID 'unknown-key'");
+    }
+
+    @Test
+    void resolveWithRelationship_shouldBeRetryable_whenDidCouldNotBeResolved() {
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.retryableFailure("DID document not reachable"));
+
+        var result = resolver.resolveKey(DID_URL + "#" + KEYID, ASSERTION_METHOD);
+
+        assertThat(result).isFailed();
+        assertThat(result.isRetryable()).isTrue();
     }
 }

@@ -22,6 +22,7 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.SignatureSuiteRegistry;
+import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialFormat;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.VerifiablePresentationContainer;
 import org.eclipse.edc.json.JsonMapperFactory;
@@ -56,7 +57,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.ASSERTION_METHOD;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.AUTHENTICATION;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
+import static org.eclipse.edc.spi.result.Result.failure;
 import static org.eclipse.edc.spi.result.Result.success;
 import static org.eclipse.edc.verifiablecredentials.jwt.TestConstants.CENTRAL_ISSUER_DID;
 import static org.eclipse.edc.verifiablecredentials.jwt.TestConstants.CENTRAL_ISSUER_KEY_ID;
@@ -73,6 +77,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -86,7 +91,7 @@ class MultiFormatPresentationVerifierTest {
     private static ECKey vcSigningKey;
     private static TitaniumJsonLd jsonLd;
     private final TypeManager typeManager = mock();
-    private final PublicKeyResolver publicKeyResolverMock = mock();
+    private final DidPublicKeyResolver publicKeyResolverMock = mock();
     private final TestDocumentLoader testDocLoader = new TestDocumentLoader("https://org.eclipse.edc/", "", SchemeRouter.defaultInstance());
     private final TokenValidationService tokenValidationService = mock();
     private final TestMethodResolver methodResolver = new TestMethodResolver();
@@ -109,8 +114,10 @@ class MultiFormatPresentationVerifierTest {
 
     @BeforeEach
     void setup() {
-        when(publicKeyResolverMock.resolveKey(endsWith(PRESENTER_KEY_ID))).thenReturn(success(createPublicKey(vpSigningKey.toPublicJWK())));
-        when(publicKeyResolverMock.resolveKey(endsWith(CENTRAL_ISSUER_KEY_ID))).thenReturn(success(createPublicKey(vcSigningKey.toPublicJWK())));
+        // the holder's key is an authentication key, the issuer's key an assertion key
+        when(publicKeyResolverMock.resolveKey(any(), any())).thenReturn(failure("The verification method does not have the verification relationship"));
+        when(publicKeyResolverMock.resolveKey(endsWith(PRESENTER_KEY_ID), eq(AUTHENTICATION))).thenReturn(success(createPublicKey(vpSigningKey.toPublicJWK())));
+        when(publicKeyResolverMock.resolveKey(endsWith(CENTRAL_ISSUER_KEY_ID), eq(ASSERTION_METHOD))).thenReturn(success(createPublicKey(vcSigningKey.toPublicJWK())));
 
         // the presentation verifier validates the JWT through a rule, so the real service is needed to run it
         var realTokenValidationService = new TokenValidationServiceImpl();
