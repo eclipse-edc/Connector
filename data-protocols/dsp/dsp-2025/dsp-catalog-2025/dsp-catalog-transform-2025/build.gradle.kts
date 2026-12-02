@@ -26,4 +26,5 @@ dependencies {
     implementation(project(":data-protocols:dsp:dsp-lib"))
 
     testImplementation(testFixtures(project(":core:common:lib:core-lib")))
+    testImplementation(project(":core:common:junit"))
 }

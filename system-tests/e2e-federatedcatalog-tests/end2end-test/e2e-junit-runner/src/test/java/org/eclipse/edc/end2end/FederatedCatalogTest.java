@@ -86,6 +86,8 @@ import static org.mockito.Mockito.mock;
 class FederatedCatalogTest {
 
     public static final Duration TIMEOUT = ofSeconds(30);
+    // below the page size of the crawler (100): the provider returns short pages with a next link
+    private static final int PROVIDER_MAX_PAGE_SIZE = 40;
     private static final Endpoint CONNECTOR_MANAGEMENT = new Endpoint("/management", "8081");
     private static final Endpoint CONNECTOR_PROTOCOL = new Endpoint("/api/v1/dsp", "8082");
     private static final Endpoint CONNECTOR_DEFAULT = new Endpoint("/api/v1/", "8080");
@@ -109,7 +111,8 @@ class FederatedCatalogTest {
                             entry("web.http.management.path", CONNECTOR_MANAGEMENT.path()),
                             entry("edc.participant.id", "test-connector"),
                             entry("edc.web.rest.cors.headers", "origin,content-type,accept,authorization,x-api-key"),
-                            entry("edc.dsp.callback.address", "http://localhost:%s%s".formatted(CONNECTOR_PROTOCOL.port(), CONNECTOR_PROTOCOL.path()))
+                            entry("edc.dsp.callback.address", "http://localhost:%s%s".formatted(CONNECTOR_PROTOCOL.port(), CONNECTOR_PROTOCOL.path())),
+                            entry("edc.dsp.catalog.limit.max", String.valueOf(PROVIDER_MAX_PAGE_SIZE))
                     )))
     );
 
@@ -259,7 +262,8 @@ class FederatedCatalogTest {
                 });
 
         var catalogRequests = providerProxy.exchanges("/catalog/request");
-        assertThat(catalogRequests).isNotEmpty().allSatisfy(exchange -> assertThat(exchange.status()).isEqualTo(200));
+        assertThat(catalogRequests).hasSizeGreaterThanOrEqualTo(assetIds.size() / PROVIDER_MAX_PAGE_SIZE)
+                .allSatisfy(exchange -> assertThat(exchange.status()).isEqualTo(200));
         assertThat(catalogRequests).filteredOn(exchange -> exchange.rawQuery() != null)
                 .isNotEmpty()
                 .allSatisfy(exchange -> {

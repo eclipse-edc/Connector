@@ -29,6 +29,8 @@ import org.eclipse.edc.protocol.dsp.catalog.transform.to.JsonObjectToDistributio
 import org.eclipse.edc.protocol.dsp.catalog.transform.v2025.to.JsonObjectToCatalogTransformer;
 import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.runtime.metamodel.annotation.Inject;
+import org.eclipse.edc.runtime.metamodel.annotation.Setting;
+import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.query.CriterionOperatorRegistry;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
@@ -51,6 +53,13 @@ public class DspCatalogTransformV2025Extension implements ServiceExtension {
 
     public static final String NAME = "Dataspace Protocol 2025/1 Catalog Transform Extension";
 
+    @Setting(key = "edc.dsp.catalog.limit.max", required = false,
+            description = "Maximum number of datasets in a page of the DSP catalog. A catalog request with a greater limit gets this many datasets, " +
+                    "and a next link to the following ones. Consumers that page by offset and stop at the first page that is not full " +
+                    "(e.g. the catalog crawler before it followed the next links) get only part of the catalog when this is lower than their page size. " +
+                    "Not set: no maximum.")
+    private Integer catalogMaxLimit;
+
     @Inject
     private TypeTransformerRegistry registry;
     @Inject
@@ -67,6 +76,9 @@ public class DspCatalogTransformV2025Extension implements ServiceExtension {
 
     @Override
     public void initialize(ServiceExtensionContext context) {
+        if (catalogMaxLimit != null && catalogMaxLimit <= 0) {
+            throw new EdcException("edc.dsp.catalog.limit.max must be greater than 0, but was " + catalogMaxLimit);
+        }
         registerTransformers();
     }
 
@@ -75,7 +87,9 @@ public class DspCatalogTransformV2025Extension implements ServiceExtension {
 
         var dspApiTransformerRegistry = registry.forContext(DSP_TRANSFORMER_CONTEXT_V_2025_1);
         dspApiTransformerRegistry.register(new JsonObjectFromCatalogRequestMessageTransformer(jsonFactory, DSP_NAMESPACE_V_2025_1));
-        dspApiTransformerRegistry.register(new JsonObjectToCatalogRequestMessageTransformer(DSP_NAMESPACE_V_2025_1));
+        dspApiTransformerRegistry.register(catalogMaxLimit == null
+                ? new JsonObjectToCatalogRequestMessageTransformer(DSP_NAMESPACE_V_2025_1)
+                : new JsonObjectToCatalogRequestMessageTransformer(DSP_NAMESPACE_V_2025_1, catalogMaxLimit));
 
         dspApiTransformerRegistry.register(new JsonObjectToCatalogTransformer());
         dspApiTransformerRegistry.register(new JsonObjectToDatasetTransformer());
