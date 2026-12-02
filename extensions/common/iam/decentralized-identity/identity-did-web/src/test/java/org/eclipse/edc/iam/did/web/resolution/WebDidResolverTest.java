@@ -25,6 +25,8 @@ import okio.Timeout;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -84,6 +86,42 @@ class WebDidResolverTest {
 
         assertThat(result.succeeded()).isTrue();
         assertThat(requestedUrl).hasValue("https://foo.com/participants/acme%28EU%29/did.json");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "#myservice-1", DID + "#myservice-1" })
+    void verifyResolve_whenServiceIdsAreNotUnique_shouldFail(String secondServiceId) {
+        var secondService = "\"service\": [{\"id\": \"%s\", \"type\": \"LinkedDomains\", \"serviceEndpoint\": \"https://this.goes.nowhere/other\"},".formatted(secondServiceId);
+        var resolver = createResolver(chain -> response(chain, 200, didDocument().replace("\"service\": [", secondService)));
+
+        var result = resolver.resolve(DID);
+
+        assertThat(result.failed()).isTrue();
+        assertThat(result.getFailureDetail()).contains("multiple service entries with the same id");
+    }
+
+    @Test
+    void verifyResolve_whenDidIsNotValid_shouldNotSendRequest() {
+        var calls = new AtomicInteger();
+        var resolver = createResolver(chain -> {
+            calls.incrementAndGet();
+            return response(chain, 200, didDocument());
+        });
+
+        var result = resolver.resolve("did:web:foo.com:q?a=b");
+
+        assertThat(result.failed()).isTrue();
+        assertThat(calls).hasValue(0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "a", "a:", "%2F", "?" })
+    void verifyResolve_whenDidIsVeryLong_shouldFail(String repeated) {
+        var resolver = createResolver(chain -> response(chain, 404, ""));
+
+        var result = resolver.resolve("did:web:foo.com:" + repeated.repeat(200_000) + "?");
+
+        assertThat(result.failed()).isTrue();
     }
 
     @Test

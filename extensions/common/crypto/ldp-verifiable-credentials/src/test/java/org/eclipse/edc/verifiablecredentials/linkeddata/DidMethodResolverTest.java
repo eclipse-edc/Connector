@@ -66,6 +66,13 @@ class DidMethodResolverTest {
     }
 
     @Test
+    void resolve_methodWithoutKeyMaterial_shouldFail() {
+        didDocument(VerificationMethod.Builder.newInstance().id(DID + "#key-1").type("Ed25519VerificationKey2018").controller(DID).build());
+
+        assertThatThrownBy(() -> resolver.resolve(URI.create(DID + "#key-1"), null, null)).isInstanceOf(DocumentError.class);
+    }
+
+    @Test
     void resolve_methodOfOtherDid_shouldFail() throws DocumentError, JOSEException {
         didDocument(method("did:web:other#key-1"));
 

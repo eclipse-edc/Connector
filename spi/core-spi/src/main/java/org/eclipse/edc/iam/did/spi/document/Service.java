@@ -14,12 +14,25 @@
 
 package org.eclipse.edc.iam.did.spi.document;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.ANY;
+import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE;
+
+/**
+ * A service entry of a DID document. The {@code type} is a string or a set of strings, the {@code serviceEndpoint} a
+ * string, a map, or a set of strings and maps. Both are kept, and serialized, in the form they were read.
+ */
+@JsonAutoDetect(fieldVisibility = ANY, getterVisibility = NONE, isGetterVisibility = NONE, setterVisibility = NONE)
 public class Service {
     private String id;
-    private String type;
-    private String serviceEndpoint;
+    private Object type;
+    private Object serviceEndpoint;
 
     public Service() {
         // needed for JSON Deserialization
@@ -31,7 +44,6 @@ public class Service {
         this.serviceEndpoint = serviceEndpoint;
     }
 
-    @JsonProperty("id")
     public String getId() {
         return id;
     }
@@ -40,21 +52,35 @@ public class Service {
         this.id = id;
     }
 
-    @JsonProperty("type")
-    public String getType() {
-        return type;
+    /**
+     * Returns the type, or the first one if the entry has several. Use {@link #getTypes()} to match a type.
+     */
+    public @Nullable String getType() {
+        return getTypes().stream().findFirst().orElse(null);
     }
 
     public void setType(String type) {
         this.type = type;
     }
 
-    @JsonProperty("serviceEndpoint")
-    public String getServiceEndpoint() {
-        return serviceEndpoint;
+    public List<String> getTypes() {
+        return strings(type);
+    }
+
+    /**
+     * Returns the endpoint if it is a string, or the first string if it is a set. Endpoints in map form are not
+     * returned.
+     */
+    public @Nullable String getServiceEndpoint() {
+        return strings(serviceEndpoint).stream().findFirst().orElse(null);
     }
 
     public void setServiceEndpoint(String serviceEndpoint) {
         this.serviceEndpoint = serviceEndpoint;
+    }
+
+    private List<String> strings(Object value) {
+        var values = value instanceof Collection<?> collection ? collection.stream() : Stream.ofNullable(value);
+        return values.filter(String.class::isInstance).map(String.class::cast).toList();
     }
 }

@@ -61,7 +61,14 @@ class WebDidUrlResolverTest {
         return Stream.of(
                 Arguments.of("MISSING DID SCHEME", "web:w3c-ccg.github.io:user:alice"),
                 Arguments.of("MISSING DID METHOD", "did:w3c-ccg.github.io:user:alice:"),
-                Arguments.of("INVALID DID FORMAT", "did:web:w3c-ccg.github.io:user:alice:")
+                Arguments.of("INVALID DID FORMAT", "did:web:w3c-ccg.github.io:user:alice:"),
+                Arguments.of("EMPTY SEGMENT", "did:web:example.com::alice"),
+                Arguments.of("SLASH", "did:web:example.com:a/b"),
+                Arguments.of("USER INFO", "did:web:user@example.com:alice"),
+                Arguments.of("TILDE", "did:web:example.com:til~de"),
+                Arguments.of("QUERY", "did:web:example.com:q?a=b"),
+                Arguments.of("FRAGMENT", "did:web:example.com:alice#key1"),
+                Arguments.of("INCOMPLETE PERCENT ENCODING", "did:web:example.com:a%2")
         );
     }
 }

@@ -94,4 +94,82 @@ class DidDocumentSerDesTest {
                 .containsEntry("capabilityInvocation", List.of("did:web:example.com#token-key"))
                 .containsEntry("assertionMethod", List.of("did:web:example.com#credential-key"));
     }
+
+    @Test
+    void verifyDeserialization_serviceForms() throws JacksonException {
+        var json = """
+                {
+                  "id": "did:web:example.com",
+                  "service": [
+                    {"id": "#string", "type": "CredentialService", "serviceEndpoint": "https://example.com/cs"},
+                    {"id": "#map", "type": "CredentialService", "serviceEndpoint": {"uri": "https://example.com/cs"}},
+                    {"id": "#set", "type": ["CredentialService", "IssuerService"], "serviceEndpoint": [{"uri": "https://example.com/a"}, "https://example.com/b", "https://example.com/c"]}
+                  ]
+                }
+                """;
+
+        var document = objectMapper.readValue(json, DidDocument.class);
+
+        assertThat(document.getService()).hasSize(3);
+        assertThat(document.getService().get(0)).satisfies(service -> {
+            assertThat(service.getType()).isEqualTo("CredentialService");
+            assertThat(service.getTypes()).containsExactly("CredentialService");
+            assertThat(service.getServiceEndpoint()).isEqualTo("https://example.com/cs");
+        });
+        assertThat(document.getService().get(1).getServiceEndpoint()).isNull();
+        assertThat(document.getService().get(2)).satisfies(service -> {
+            assertThat(service.getType()).isEqualTo("CredentialService");
+            assertThat(service.getTypes()).containsExactly("CredentialService", "IssuerService");
+            assertThat(service.getServiceEndpoint()).isEqualTo("https://example.com/b");
+        });
+    }
+
+    @Test
+    void verifySerialization_serviceFormsAreKept() throws JacksonException {
+        var json = """
+                {
+                  "id": "did:web:example.com",
+                  "service": [
+                    {"id": "#string", "type": "CredentialService", "serviceEndpoint": "https://example.com/cs"},
+                    {"id": "#map", "type": "CredentialService", "serviceEndpoint": {"uri": "https://example.com/cs"}},
+                    {"id": "#set", "type": ["CredentialService", "IssuerService"], "serviceEndpoint": [{"uri": "https://example.com/a"}, "https://example.com/b"]}
+                  ]
+                }
+                """;
+
+        var serialized = objectMapper.writeValueAsString(objectMapper.readValue(json, DidDocument.class));
+
+        assertThat(objectMapper.readTree(serialized).get("service")).isEqualTo(objectMapper.readTree(json).get("service"));
+    }
+
+    @Test
+    void verifySerialization_serviceCreatedFromStrings() throws JacksonException {
+        var service = new Service("#cs", "CredentialService", "https://example.com/cs");
+
+        var serialized = objectMapper.writeValueAsString(service);
+
+        assertThat(objectMapper.readTree(serialized)).isEqualTo(objectMapper.readTree("""
+                {"id": "#cs", "type": "CredentialService", "serviceEndpoint": "https://example.com/cs"}
+                """));
+    }
+
+    @Test
+    void verifyDeserialization_verificationMethodWithUnsupportedKeyFormat() throws JacksonException {
+        var json = """
+                {
+                  "id": "did:web:example.com",
+                  "verificationMethod": [
+                    {"id": "#key1", "type": "Ed25519VerificationKey2018", "controller": "did:web:example.com", "publicKeyBase58": "H3C2AVvLMv6gmMNam3uVAjZpfkcJCwDwnZn6z3wXmqPV"}
+                  ]
+                }
+                """;
+
+        var document = objectMapper.readValue(json, DidDocument.class);
+
+        assertThat(document.getVerificationMethod()).singleElement().satisfies(method -> {
+            assertThat(method.getId()).isEqualTo("#key1");
+            assertThat(method.getPublicKeyJwk()).isNull();
+            assertThat(method.getPublicKeyMultibase()).isNull();
+        });
+    }
 }
