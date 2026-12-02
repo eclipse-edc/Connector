@@ -37,6 +37,7 @@ import org.eclipse.edc.iam.verifiablecredentials.spi.model.revocation.BitString;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.revocation.bitstringstatuslist.BitstringStatusListStatus;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.revocation.bitstringstatuslist.StatusMessage;
 import org.eclipse.edc.json.JacksonTypeManager;
+import org.eclipse.edc.keys.spi.PublicKeyResolver;
 import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.TokenValidationServiceImpl;
@@ -66,6 +67,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static java.util.Collections.singleton;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.ASSERTION_METHOD;
 import static org.eclipse.edc.iam.verifiablecredentials.TestData.BitstringStatusList.BITSTRING_STATUS_LIST_CREDENTIAL_ARRAY_SUBJECT_TEMPLATE;
 import static org.eclipse.edc.iam.verifiablecredentials.TestData.BitstringStatusList.BITSTRING_STATUS_LIST_CREDENTIAL_PURPOSE_TEMPLATE;
 import static org.eclipse.edc.iam.verifiablecredentials.spi.model.revocation.bitstringstatuslist.BitstringStatusListCredential.BITSTRING_STATUSLIST_CREDENTIAL;
@@ -681,7 +683,7 @@ class BitstringStatusListRevocationServiceTest {
 
             var bitstring = generateBitstring();
             var bitstringCredential = TestData.BitstringStatusList.BITSTRING_STATUS_LIST_CREDENTIAL_SINGLE_SUBJECT_TEMPLATE.formatted(bitstring);
-            when(tokenValidationService.validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class)))
+            when(tokenValidationService.validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class)))
                     .thenReturn(Result.success(ClaimToken.Builder.newInstance()
                             .claim("vc", mapper.readValue(bitstringCredential, LinkedTreeMap.class))
                             .build()));
@@ -693,7 +695,7 @@ class BitstringStatusListRevocationServiceTest {
                             STATUS_LIST_CREDENTIAL, "http://localhost:%d/credentials/status/3".formatted(server.getPort())));
 
             assertThat(acceptJwtService.checkValidity(credential)).isSucceeded();
-            verify(tokenValidationService, times(1)).validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class));
+            verify(tokenValidationService, times(1)).validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class));
         }
 
         @Test
@@ -703,7 +705,7 @@ class BitstringStatusListRevocationServiceTest {
 
             var bitstring = generateBitstring();
             var bitstringCredential = TestData.BitstringStatusList.BITSTRING_STATUS_LIST_CREDENTIAL_SINGLE_SUBJECT_TEMPLATE.formatted(bitstring);
-            when(tokenValidationService.validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class)))
+            when(tokenValidationService.validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class)))
                     .thenReturn(Result.failure("error validating JWT"));
 
             var credential = new CredentialStatus("test-id", BITSTRING_STATUSLIST_CREDENTIAL,
@@ -713,14 +715,14 @@ class BitstringStatusListRevocationServiceTest {
                             STATUS_LIST_CREDENTIAL, "http://localhost:%d/credentials/status/3".formatted(server.getPort())));
 
             assertThat(acceptJwtService.checkValidity(credential)).isFailed();
-            verify(tokenValidationService, times(1)).validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class));
+            verify(tokenValidationService, times(1)).validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class));
         }
 
         @Test
         void downloadStatusListCredential_asJwtWithoutCredential_shouldFail() {
             var jwtCredential = "eyABCDE";
             server.stubFor(get("/credentials/status/3").willReturn(ok(jwtCredential)));
-            when(tokenValidationService.validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class)))
+            when(tokenValidationService.validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class)))
                     .thenReturn(Result.success(ClaimToken.Builder.newInstance()
                             .claim("iss", "did:example:12345")
                             .claim("jti", "test-jti")
@@ -747,7 +749,18 @@ class BitstringStatusListRevocationServiceTest {
         @BeforeEach
         void setUp() throws JOSEException {
             signingKey = new ECKeyGenerator(Curve.P_256).keyID(KEY_ID).generate();
+            when(didPublicKeyResolver.resolveKey(KEY_ID, ASSERTION_METHOD)).thenReturn(Result.success(signingKey.toPublicKey()));
+        }
+
+        @Test
+        void checkValidity_notSignedWithAssertionKey() throws Exception {
             when(didPublicKeyResolver.resolveKey(KEY_ID)).thenReturn(Result.success(signingKey.toPublicKey()));
+            when(didPublicKeyResolver.resolveKey(KEY_ID, ASSERTION_METHOD)).thenReturn(Result.failure("not an assertion key"));
+            var credential = TestData.BitstringStatusList.BITSTRING_STATUS_LIST_CREDENTIAL_SINGLE_SUBJECT_TEMPLATE.formatted(generateBitstring(REVOKED_INDEX, 1));
+            server.stubFor(get("/credentials/status/3").willReturn(ok(signVcdm20Jose(credential))));
+
+            assertThat(acceptJwtService.checkValidity(statusListEntry(NOT_REVOKED_INDEX))).isFailed()
+                    .detail().contains("Validation of status list credential JWT failed");
         }
 
         @Test

@@ -65,6 +65,7 @@ public class IssuerService {
                                 .publicKeyJwk(ecKey.toPublicJWK().toJSONObject())
                                 .build()
                 ))
+                .assertionMethod(List.of(ecKey.getKeyID()))
                 .build();
     }
 

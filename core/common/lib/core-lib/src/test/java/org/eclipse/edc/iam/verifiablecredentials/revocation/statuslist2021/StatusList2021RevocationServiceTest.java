@@ -23,6 +23,7 @@ import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
 import org.eclipse.edc.iam.verifiablecredentials.TestData;
 import org.eclipse.edc.iam.verifiablecredentials.spi.TestFunctions;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialStatus;
+import org.eclipse.edc.keys.spi.PublicKeyResolver;
 import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationService;
@@ -267,7 +268,7 @@ class StatusList2021RevocationServiceTest {
             var jwtCredential = "eyABCDE";
             clientAndServer.stubFor(get("/credentials/status/3").willReturn(ok(jwtCredential)));
 
-            when(tokenValidationService.validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class)))
+            when(tokenValidationService.validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class)))
                     .thenReturn(Result.success(ClaimToken.Builder.newInstance()
                             .claim("vc", mapper.readValue(STATUS_LIST_CREDENTIAL_SINGLE_SUBJECT_INTERMEDIATE, LinkedTreeMap.class))
                             .build()));
@@ -278,7 +279,7 @@ class StatusList2021RevocationServiceTest {
                             STATUS_LIST_CREDENTIAL, "http://localhost:%d/credentials/status/3".formatted(clientAndServer.getPort())));
 
             assertThat(acceptJwtService.checkValidity(credential)).isSucceeded();
-            verify(tokenValidationService, times(1)).validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class));
+            verify(tokenValidationService, times(1)).validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class));
         }
 
         @Test
@@ -286,7 +287,7 @@ class StatusList2021RevocationServiceTest {
             var jwtCredential = "eyABCDE";
             clientAndServer.stubFor(get("/credentials/status/3").willReturn(ok(jwtCredential)));
 
-            when(tokenValidationService.validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class)))
+            when(tokenValidationService.validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class)))
                     .thenReturn(Result.failure("error validating JWT"));
 
             var credential = new CredentialStatus("test-id", "StatusList2021",
@@ -295,7 +296,7 @@ class StatusList2021RevocationServiceTest {
                             STATUS_LIST_CREDENTIAL, "http://localhost:%d/credentials/status/3".formatted(clientAndServer.getPort())));
 
             assertThat(acceptJwtService.checkValidity(credential)).isFailed();
-            verify(tokenValidationService, times(1)).validate(eq(jwtCredential), eq(didPublicKeyResolver), any(List.class));
+            verify(tokenValidationService, times(1)).validate(eq(jwtCredential), any(PublicKeyResolver.class), any(List.class));
         }
     }
 

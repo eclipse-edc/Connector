@@ -24,9 +24,10 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.VerifierContext;
+import org.eclipse.edc.iam.did.spi.document.VerificationRelationship;
+import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
 import org.eclipse.edc.json.JsonMapperFactory;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.keys.spi.PublicKeyResolver;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.token.TokenValidationRulesRegistryImpl;
 import org.eclipse.edc.token.TokenValidationServiceImpl;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
@@ -50,7 +52,10 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.ASSERTION_METHOD;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.AUTHENTICATION;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
+import static org.eclipse.edc.spi.result.Result.failure;
 import static org.eclipse.edc.spi.result.Result.success;
 import static org.eclipse.edc.verifiablecredentials.jwt.Constants.JWT_VC_TOKEN_CONTEXT;
 import static org.eclipse.edc.verifiablecredentials.jwt.Constants.JWT_VP_TOKEN_CONTEXT;
@@ -66,6 +71,7 @@ import static org.eclipse.edc.verifiablecredentials.jwt.TestConstants.VP_EXAMPLE
 import static org.eclipse.edc.verifiablecredentials.jwt.TestConstants.VP_HOLDER_ID;
 import static org.eclipse.edc.verifiablecredentials.jwt.TestConstants.VP_SIMPLE_JOSE_ENVELOPED_CREDENTIAL;
 import static org.eclipse.edc.verifiablecredentials.jwt.TestFunctions.createPublicKey;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -76,7 +82,7 @@ class JwtPresentationVerifierTest {
 
     private static final String VC_V2_CONTEXT = "https://www.w3.org/ns/credentials/v2";
 
-    private final PublicKeyResolver publicKeyResolverMock = mock();
+    private final DidPublicKeyResolver publicKeyResolverMock = mock();
     private final TokenValidationService tokenValidationService = new TokenValidationServiceImpl();
     private final TokenValidationRulesRegistry ruleRegistry = new TokenValidationRulesRegistryImpl();
     private final ObjectMapper mapper = JsonMapperFactory.defaultJsonMapper();
@@ -95,12 +101,15 @@ class JwtPresentationVerifierTest {
                 .keyID(CENTRAL_ISSUER_DID + "#" + CENTRAL_ISSUER_KEY_ID)
                 .generate();
 
+        // the holder's key is an authentication key, the issuer's key an assertion key
+        when(publicKeyResolverMock.resolveKey(any(), any())).thenAnswer(i -> failure("The verification method is not listed under " + i.getArgument(1)));
+
         var vpKeyWrapper = createPublicKey(vpSigningKey);
-        when(publicKeyResolverMock.resolveKey(eq(VP_HOLDER_ID + "#" + PRESENTER_KEY_ID)))
+        when(publicKeyResolverMock.resolveKey(eq(VP_HOLDER_ID + "#" + PRESENTER_KEY_ID), eq(AUTHENTICATION)))
                 .thenReturn(success(vpKeyWrapper));
 
         var vcKeyWrapper = createPublicKey(vcSigningKey);
-        when(publicKeyResolverMock.resolveKey(eq(CENTRAL_ISSUER_DID + "#" + CENTRAL_ISSUER_KEY_ID)))
+        when(publicKeyResolverMock.resolveKey(eq(CENTRAL_ISSUER_DID + "#" + CENTRAL_ISSUER_KEY_ID), eq(ASSERTION_METHOD)))
                 .thenReturn(success(vcKeyWrapper));
 
 
@@ -391,7 +400,7 @@ class JwtPresentationVerifierTest {
 
         var spoofedKey = new ECKeyGenerator(Curve.P_256).keyID("did:web:attacker#violating-key").generate();
 
-        when(publicKeyResolverMock.resolveKey(endsWith("violating-key"))).thenReturn(success(createPublicKey(spoofedKey.toPublicJWK())));
+        when(publicKeyResolverMock.resolveKey(endsWith("violating-key"), any())).thenReturn(success(createPublicKey(spoofedKey.toPublicJWK())));
 
         // create first VC-JWT (signed by the central issuer)
         var vcJwt1 = JwtCreationUtils.createJwt(vcSigningKey, CENTRAL_ISSUER_DID, "degreeSub", VP_HOLDER_ID, Map.of("vc", VC_CONTENT_DEGREE_EXAMPLE));
@@ -442,7 +451,7 @@ class JwtPresentationVerifierTest {
 
         var spoofedKey = new ECKeyGenerator(Curve.P_256).keyID("did:web:attacker#violating-key").generate();
 
-        when(publicKeyResolverMock.resolveKey(endsWith("violating-key"))).thenReturn(success(createPublicKey(spoofedKey.toPublicJWK())));
+        when(publicKeyResolverMock.resolveKey(endsWith("violating-key"), any())).thenReturn(success(createPublicKey(spoofedKey.toPublicJWK())));
 
         // create first VC-JWT (signed by the central issuer)
 
@@ -484,6 +493,59 @@ class JwtPresentationVerifierTest {
                 .isEqualTo("kid header 'did:web:attacker#violating-key' expected to correlate to 'iss' claim ('did:web:some-official-issuer'), but it did not.");
     }
 
+
+    @DisplayName("VP-JWT signed with a key of the holder that is not an authentication key - expect a failure")
+    @ParameterizedTest
+    @EnumSource(value = VerificationRelationship.class, names = "AUTHENTICATION", mode = EnumSource.Mode.EXCLUDE)
+    void verifyPresentation_notSignedWithAuthenticationKey(VerificationRelationship relationship) throws JOSEException {
+        var otherKey = new ECKeyGenerator(Curve.P_256).keyID(VP_HOLDER_ID + "#other-key").generate();
+        when(publicKeyResolverMock.resolveKey(eq(otherKey.getKeyID()), eq(relationship))).thenReturn(success(createPublicKey(otherKey)));
+        var vcJwt = JwtCreationUtils.createJwt(vcSigningKey, CENTRAL_ISSUER_DID, "degreeSub", VP_HOLDER_ID, Map.of("vc", VC_CONTENT_DEGREE_EXAMPLE));
+        var vpJwt = JwtCreationUtils.createJwt(otherKey, VP_HOLDER_ID, "degreePres", MY_OWN_DID, Map.of("vp", asMap(VP_CONTENT_TEMPLATE.formatted("\"" + vcJwt + "\""))));
+
+        var context = VerifierContext.Builder.newInstance()
+                .verifier(verifier)
+                .audience(MY_OWN_DID)
+                .build();
+        var result = verifier.verify(vpJwt, context);
+
+        assertThat(result).isFailed().detail().contains("The verification method is not listed under AUTHENTICATION");
+    }
+
+    @DisplayName("VP-JWT with a VC-JWT signed with a key of the issuer that is not an assertion key - expect a failure")
+    @ParameterizedTest
+    @EnumSource(value = VerificationRelationship.class, names = "ASSERTION_METHOD", mode = EnumSource.Mode.EXCLUDE)
+    void verifyPresentation_credentialNotSignedWithAssertionKey(VerificationRelationship relationship) throws JOSEException {
+        var otherKey = new ECKeyGenerator(Curve.P_256).keyID(CENTRAL_ISSUER_DID + "#other-key").generate();
+        when(publicKeyResolverMock.resolveKey(eq(otherKey.getKeyID()), eq(relationship))).thenReturn(success(createPublicKey(otherKey)));
+        var vcJwt = JwtCreationUtils.createJwt(otherKey, CENTRAL_ISSUER_DID, "degreeSub", VP_HOLDER_ID, Map.of("vc", VC_CONTENT_DEGREE_EXAMPLE));
+        var vpJwt = JwtCreationUtils.createJwt(vpSigningKey, VP_HOLDER_ID, "degreePres", MY_OWN_DID, Map.of("vp", asMap(VP_CONTENT_TEMPLATE.formatted("\"" + vcJwt + "\""))));
+
+        var context = VerifierContext.Builder.newInstance()
+                .verifier(verifier)
+                .audience(MY_OWN_DID)
+                .build();
+        var result = verifier.verify(vpJwt, context);
+
+        assertThat(result).isFailed().detail().contains("The verification method is not listed under ASSERTION_METHOD");
+    }
+
+    @DisplayName("VC-JWT on its own must be signed with an assertion key of the issuer")
+    @Test
+    void verifyCredential_signedWithAssertionKey() throws JOSEException {
+        var authenticationKey = new ECKeyGenerator(Curve.P_256).keyID(CENTRAL_ISSUER_DID + "#authentication-key").generate();
+        when(publicKeyResolverMock.resolveKey(eq(authenticationKey.getKeyID()), eq(AUTHENTICATION))).thenReturn(success(createPublicKey(authenticationKey)));
+        var vcJwt = JwtCreationUtils.createJwt(vcSigningKey, CENTRAL_ISSUER_DID, "degreeSub", VP_HOLDER_ID, Map.of("vc", VC_CONTENT_DEGREE_EXAMPLE));
+        var vcJwtWithAuthenticationKey = JwtCreationUtils.createJwt(authenticationKey, CENTRAL_ISSUER_DID, "degreeSub", VP_HOLDER_ID, Map.of("vc", VC_CONTENT_DEGREE_EXAMPLE));
+
+        var context = VerifierContext.Builder.newInstance()
+                .verifier(verifier)
+                .build();
+
+        assertThat(verifier.verify(vcJwt, context)).isSucceeded();
+        assertThat(verifier.verify(vcJwtWithAuthenticationKey, context)).isFailed()
+                .detail().contains("The verification method is not listed under ASSERTION_METHOD");
+    }
 
     private Map<String, Object> asMap(String rawContent) {
         try {

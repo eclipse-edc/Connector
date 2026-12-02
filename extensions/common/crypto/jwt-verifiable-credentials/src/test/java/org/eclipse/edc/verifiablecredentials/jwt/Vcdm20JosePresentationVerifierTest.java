@@ -30,7 +30,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.VerifierContext;
-import org.eclipse.edc.keys.spi.PublicKeyResolver;
+import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.TokenValidationRulesRegistryImpl;
@@ -54,15 +54,20 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.ASSERTION_METHOD;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.AUTHENTICATION;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.eclipse.edc.verifiablecredentials.jwt.TestFunctions.createPublicKey;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class Vcdm20JosePresentationVerifierTest {
@@ -71,14 +76,14 @@ class Vcdm20JosePresentationVerifierTest {
     private static final String CREDENTIAL_ISSUER_DID = "did:web:issuer.example.com";
     private static final String CREDENTIAL_ISSUER_KEY_ID = CREDENTIAL_ISSUER_DID + "#key-1";
     private static final String V2_CONTEXT = "\"@context\": [\"https://www.w3.org/ns/credentials/v2\"]";
-    private final PublicKeyResolver publicKeyResolver = mock();
+    private final DidPublicKeyResolver publicKeyResolver = mock();
     private final Monitor monitor = mock();
     private final Vcdm20JosePresentationVerifier verifier = new Vcdm20JosePresentationVerifier(monitor, new TokenValidationServiceImpl(), new TokenValidationRulesRegistryImpl(), publicKeyResolver, false);
 
     @BeforeEach
     void setUp() {
         // the JWTs are not signed, their signature check is skipped for keys that resolve to null
-        when(publicKeyResolver.resolveKey(any())).thenReturn(Result.success(null));
+        when(publicKeyResolver.resolveKey(any(), any())).thenReturn(Result.success(null));
     }
 
     @ParameterizedTest
@@ -150,10 +155,43 @@ class Vcdm20JosePresentationVerifierTest {
     @Test
     @DisplayName("verify should fail when the presentation's key cannot be resolved")
     void verify_tokenValidationFailed_expectFailure() {
-        when(publicKeyResolver.resolveKey(HOLDER_KEY_ID)).thenReturn(Result.failure("test-failure"));
+        when(publicKeyResolver.resolveKey(eq(HOLDER_KEY_ID), any())).thenReturn(Result.failure("test-failure"));
 
         assertThat(verifier.verify(envelope(vpToken()), mock())).isFailed()
                 .detail().contains("test-failure");
+    }
+
+    @Test
+    @DisplayName("verify should resolve the presentation's key as authentication key and the credential's key as assertion key")
+    void verify_resolvesKeysByRelationship() {
+        assertThat(verifier.verify(envelope(vpToken(envelopedCredential(credential()))), mock())).isSucceeded();
+
+        // the envelope and the presentation it contains are both signed with the holder's key
+        verify(publicKeyResolver, times(2)).resolveKey(HOLDER_KEY_ID, AUTHENTICATION);
+        verify(publicKeyResolver).resolveKey(CREDENTIAL_ISSUER_KEY_ID, ASSERTION_METHOD);
+        verifyNoMoreInteractions(publicKeyResolver);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @DisplayName("verify should fail when the presentation's key is not an authentication key")
+    void verify_presentationKeyNotAuthenticationKey(boolean enveloped) {
+        when(publicKeyResolver.resolveKey(any(), eq(AUTHENTICATION))).thenReturn(Result.failure("not an authentication key"));
+        var vpToken = vpToken(envelopedCredential(credential()));
+
+        assertThat(verifier.verify(enveloped ? envelope(vpToken) : vpToken, mock())).isFailed()
+                .detail().contains("not an authentication key");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @DisplayName("verify should fail when a credential's key is not an assertion key")
+    void verify_credentialKeyNotAssertionKey(boolean enveloped) {
+        when(publicKeyResolver.resolveKey(any(), eq(ASSERTION_METHOD))).thenReturn(Result.failure("not an assertion key"));
+        var vpToken = vpToken(envelopedCredential(credential()));
+
+        assertThat(verifier.verify(enveloped ? envelope(vpToken) : vpToken, mock())).isFailed()
+                .detail().contains("not an assertion key");
     }
 
     @ParameterizedTest
@@ -161,7 +199,7 @@ class Vcdm20JosePresentationVerifierTest {
     @DisplayName("verify should fail when one of multiple VCs is invalid")
     void verify_multipleVc_oneInvalid(boolean enveloped) {
         var invalidKeyId = CREDENTIAL_ISSUER_DID + "#key-2";
-        when(publicKeyResolver.resolveKey(invalidKeyId)).thenReturn(Result.failure("test-failure"));
+        when(publicKeyResolver.resolveKey(eq(invalidKeyId), any())).thenReturn(Result.failure("test-failure"));
         var vpToken = vpToken(envelopedCredential(credential()) + ", " + envelopedCredential(credential(invalidKeyId)));
 
         assertThat(verifier.verify(enveloped ? envelope(vpToken) : vpToken, mock())).isFailed()
@@ -283,7 +321,7 @@ class Vcdm20JosePresentationVerifierTest {
         @BeforeEach
         void setUp() {
             // the JWTs are not signed, their signature check is skipped for keys that resolve to null
-            when(publicKeyResolver.resolveKey(any())).thenReturn(Result.success(null));
+            when(publicKeyResolver.resolveKey(any(), any())).thenReturn(Result.success(null));
         }
 
         @Test
@@ -359,7 +397,7 @@ class Vcdm20JosePresentationVerifierTest {
         @BeforeEach
         void setUp() {
             // the signature check is skipped for keys that resolve to null
-            when(publicKeyResolver.resolveKey(any())).thenReturn(Result.success(null));
+            when(publicKeyResolver.resolveKey(any(), any())).thenReturn(Result.success(null));
             rulesRegistry.addRule(Constants.JWT_VP_TOKEN_CONTEXT, new ExpirationIssuedAtValidationRule(Clock.systemUTC(), 0, true));
         }
 
@@ -459,10 +497,10 @@ class Vcdm20JosePresentationVerifierTest {
             rulesRegistry.addRule(Constants.JWT_VC_TOKEN_CONTEXT, new IssuerKeyIdValidationRule());
 
             // the presentation JWTs are not signed, their signature check is skipped for keys that resolve to null
-            when(publicKeyResolver.resolveKey(any())).thenReturn(Result.success(null));
-            when(publicKeyResolver.resolveKey(ISSUER_KEY_ID)).thenReturn(Result.success(createPublicKey(issuerKey.toPublicJWK())));
-            when(publicKeyResolver.resolveKey(ATTACKER_KEY_ID)).thenReturn(Result.success(createPublicKey(attackerKey.toPublicJWK())));
-            when(publicKeyResolver.resolveKey(LOOKALIKE_KEY_ID)).thenReturn(Result.success(createPublicKey(lookalikeKey.toPublicJWK())));
+            when(publicKeyResolver.resolveKey(any(), any())).thenReturn(Result.success(null));
+            when(publicKeyResolver.resolveKey(eq(ISSUER_KEY_ID), any())).thenReturn(Result.success(createPublicKey(issuerKey.toPublicJWK())));
+            when(publicKeyResolver.resolveKey(eq(ATTACKER_KEY_ID), any())).thenReturn(Result.success(createPublicKey(attackerKey.toPublicJWK())));
+            when(publicKeyResolver.resolveKey(eq(LOOKALIKE_KEY_ID), any())).thenReturn(Result.success(createPublicKey(lookalikeKey.toPublicJWK())));
         }
 
         @Test
@@ -597,7 +635,7 @@ class Vcdm20JosePresentationVerifierTest {
         @BeforeEach
         void setUp() {
             // the presentation JWTs are not signed, their signature check is skipped for keys that resolve to null
-            when(publicKeyResolver.resolveKey(any())).thenReturn(Result.success(null));
+            when(publicKeyResolver.resolveKey(any(), any())).thenReturn(Result.success(null));
         }
 
         @Test

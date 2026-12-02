@@ -16,7 +16,6 @@ package org.eclipse.edc.iam.decentralizedclaims.core.validation;
 
 import org.eclipse.edc.iam.decentralizedclaims.spi.validation.TokenValidationAction;
 import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
-import org.eclipse.edc.iam.did.spi.resolution.DidResolverRegistry;
 import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.result.Result;
@@ -29,24 +28,25 @@ import java.util.ArrayList;
 import java.util.function.Function;
 
 import static org.eclipse.edc.iam.decentralizedclaims.core.DcpCoreExtension.DCP_SELF_ISSUED_TOKEN_CONTEXT;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.CAPABILITY_INVOCATION;
 
+/**
+ * Validates a Self-Issued ID token. The token must be signed with a key that is listed in the {@code capabilityInvocation}
+ * section of the issuer's DID document, as required by DCP (Validating Self-Issued ID Tokens, step 3).
+ */
 public class SelfIssueIdTokenValidationAction implements TokenValidationAction {
-
 
     private final TokenValidationService tokenValidationService;
     private final TokenValidationRulesRegistry rulesRegistry;
     private final DidPublicKeyResolver didPublicKeyResolver;
     private final Function<String, String> didConfigProvider;
-    private final DidResolverRegistry didResolverRegistry;
 
     public SelfIssueIdTokenValidationAction(TokenValidationService tokenValidationService, TokenValidationRulesRegistry rulesRegistry,
-                                            DidPublicKeyResolver didPublicKeyResolver, Function<String, String> didConfigProvider,
-                                            DidResolverRegistry didResolverRegistry) {
+                                            DidPublicKeyResolver didPublicKeyResolver, Function<String, String> didConfigProvider) {
         this.tokenValidationService = tokenValidationService;
         this.rulesRegistry = rulesRegistry;
         this.didPublicKeyResolver = didPublicKeyResolver;
         this.didConfigProvider = didConfigProvider;
-        this.didResolverRegistry = didResolverRegistry;
     }
 
     @Override
@@ -54,7 +54,6 @@ public class SelfIssueIdTokenValidationAction implements TokenValidationAction {
         var rules = new ArrayList<>(rulesRegistry.getRules(DCP_SELF_ISSUED_TOKEN_CONTEXT));
         rules.add(new IssuerKeyIdValidationRule());
         rules.add(new AudienceValidationRule(didConfigProvider.apply(participantContextId)));
-        rules.add(new CapabilityInvocationValidationRule(didResolverRegistry));
-        return tokenValidationService.validate(tokenRepresentation, didPublicKeyResolver, rules);
+        return tokenValidationService.validate(tokenRepresentation, keyId -> didPublicKeyResolver.resolveKey(keyId, CAPABILITY_INVOCATION), rules);
     }
 }

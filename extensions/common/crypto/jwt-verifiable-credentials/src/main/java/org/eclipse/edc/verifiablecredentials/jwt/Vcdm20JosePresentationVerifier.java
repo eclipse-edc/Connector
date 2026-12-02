@@ -19,6 +19,7 @@ import com.nimbusds.jose.HeaderParameterNames;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.CredentialVerifier;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.JwtPresentationFormat;
 import org.eclipse.edc.iam.decentralizedclaims.spi.verification.VerifierContext;
+import org.eclipse.edc.iam.did.spi.resolution.DidPublicKeyResolver;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialFormat;
 import org.eclipse.edc.keys.spi.PublicKeyResolver;
 import org.eclipse.edc.spi.iam.ClaimToken;
@@ -43,6 +44,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.ASSERTION_METHOD;
+import static org.eclipse.edc.iam.did.spi.document.VerificationRelationship.AUTHENTICATION;
 import static org.eclipse.edc.verifiablecredentials.jwt.Constants.ENVELOPED_VERIFIABLE_PRESENTATION_TYPE;
 import static org.eclipse.edc.verifiablecredentials.jwt.Constants.TYPE;
 import static org.eclipse.edc.verifiablecredentials.jwt.Constants.VC_CLAIM;
@@ -51,7 +54,9 @@ import static org.eclipse.edc.verifiablecredentials.jwt.Constants.VERIFIABLE_PRE
 /**
  * This verifier verifies a JWT that contains a Verifiable Presentation (VP) as JSON payload that conforms to the
  * Verifiable Credentials Data Model (VCDM) 2.0 specification. Both enveloped presentations and simple VP tokens are supported.
- * Every presentation JWT, and the surrounding envelope, must be signed with a key of the presentation's {@code holder}.
+ * Every presentation JWT, and the surrounding envelope, must be signed with a key of the presentation's {@code holder}
+ * that has the {@code authentication} verification relationship, every credential with a key of its issuer that has the
+ * {@code assertionMethod} verification relationship.
  * The JWT must be a VCDM 2.0 presentation as determined by {@link JwtPresentationFormat}.
  */
 public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
@@ -60,7 +65,8 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
     private final Monitor monitor;
     private final TokenValidationService tokenValidationService;
     private final TokenValidationRulesRegistry tokenValidationRulesRegistry;
-    private final PublicKeyResolver publicKeyResolver;
+    private final PublicKeyResolver presentationKeyResolver;
+    private final PublicKeyResolver credentialKeyResolver;
     private final boolean requireAudience;
 
     /**
@@ -70,11 +76,12 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
      * @param requireAudience whether the presentation JWTs must have an {@code aud} claim. Otherwise, it is only checked when present.
      */
     public Vcdm20JosePresentationVerifier(Monitor monitor, TokenValidationService tokenValidationService, TokenValidationRulesRegistry tokenValidationRulesRegistry,
-                                          PublicKeyResolver publicKeyResolver, boolean requireAudience) {
+                                          DidPublicKeyResolver publicKeyResolver, boolean requireAudience) {
         this.monitor = monitor;
         this.tokenValidationService = tokenValidationService;
         this.tokenValidationRulesRegistry = tokenValidationRulesRegistry;
-        this.publicKeyResolver = publicKeyResolver;
+        this.presentationKeyResolver = keyId -> publicKeyResolver.resolveKey(keyId, AUTHENTICATION);
+        this.credentialKeyResolver = keyId -> publicKeyResolver.resolveKey(keyId, ASSERTION_METHOD);
         this.requireAudience = requireAudience;
     }
 
@@ -99,7 +106,7 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
         }
 
         var rules = List.of(presentationRule(verifierContext.getAudience()));
-        return tokenValidationService.validate(rawInput, publicKeyResolver, rules).mapEmpty();
+        return tokenValidationService.validate(rawInput, presentationKeyResolver, rules).mapEmpty();
     }
 
     /**
@@ -124,7 +131,7 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
             if (ENVELOPED_VERIFIABLE_PRESENTATION_TYPE.equals(presentationType(claimToken.getClaims()))) {
                 var rules = vpValidationRules(audience);
                 rules.add(new EnvelopedPresentationsRule((presentationJwt, envelope) -> tokenValidationService.validate(presentationJwt,
-                        publicKeyResolver, List.of(envelopedPresentationRule(audience, envelope.getKeyId()))).mapEmpty()));
+                        presentationKeyResolver, List.of(envelopedPresentationRule(audience, envelope.getKeyId()))).mapEmpty()));
                 return TokenValidationRule.allOf(rules).checkRule(claimToken, additional);
             }
 
@@ -193,7 +200,7 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
         rules.add(new PresentationTypeRule(VERIFIABLE_PRESENTATION_TYPE));
         rules.add(new PresentationHolderKeyIdValidationRule(keyId));
         rules.add(new EnvelopedCredentialsRule(credentialJwt -> tokenValidationService.validate(credentialJwt,
-                publicKeyResolver, List.of(credentialRule(), new NotPresentationRule())).mapEmpty()));
+                credentialKeyResolver, List.of(credentialRule(), new NotPresentationRule())).mapEmpty()));
         return rules;
     }
 

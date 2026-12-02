@@ -19,6 +19,7 @@ dependencies {
     testImplementation(testFixtures(project(":spi:decentralized-claims-spi")))
     testImplementation(testFixtures(project(":spi:core-spi")))
     testImplementation(project(":core:common:lib:core-lib"))
+    testImplementation(project(":extensions:common:iam:decentralized-identity:identity-did-core"))
     testImplementation(project(":extensions:common:json-ld"))
     testImplementation(libs.awaitility)
 }
