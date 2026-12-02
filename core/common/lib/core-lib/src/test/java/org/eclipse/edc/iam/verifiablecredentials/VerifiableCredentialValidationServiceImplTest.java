@@ -18,6 +18,7 @@ package org.eclipse.edc.iam.verifiablecredentials;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialFormat;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialSubject;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.Issuer;
+import org.eclipse.edc.iam.verifiablecredentials.spi.model.VerifiableCredential;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.VerifiablePresentationContainer;
 import org.eclipse.edc.iam.verifiablecredentials.spi.validation.CredentialValidationRule;
 import org.eclipse.edc.iam.verifiablecredentials.spi.validation.PresentationVerifier;
@@ -35,6 +36,7 @@ import static java.util.Collections.emptyList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.iam.verifiablecredentials.spi.TestFunctions.createCredentialBuilder;
 import static org.eclipse.edc.iam.verifiablecredentials.spi.TestFunctions.createPresentationBuilder;
+import static org.eclipse.edc.iam.verifiablecredentials.spi.VcConstants.VC_PREFIX;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.eclipse.edc.spi.result.Result.success;
 import static org.mockito.ArgumentMatchers.any;
@@ -354,7 +356,7 @@ class VerifiableCredentialValidationServiceImplTest {
     void verify_issuerSupportsNotAllTypes_shouldFail() {
         when(verifier.verifyPresentation(any(), any())).thenReturn(success());
 
-        var result = validationService.validate(List.of(presentationWithTypes("type1", "type2")), EXPECTED_AUDIENCE, createProfile("type1"));
+        var result = validationService.validate(List.of(presentationWithTypes("VerifiableCredential", "type1", "type2")), EXPECTED_AUDIENCE, createProfile("type1"));
 
         assertThat(result).isFailed().detail().contains("(unsupported: [type2])");
         verifyNoInteractions(verifier);
@@ -365,25 +367,75 @@ class VerifiableCredentialValidationServiceImplTest {
         var service = new VerifiableCredentialValidationServiceImpl(verifier, emptyList(), true);
         when(verifier.verifyPresentation(any(), any())).thenReturn(success());
 
-        var result = service.validate(List.of(presentationWithTypes("type1", "type2")), EXPECTED_AUDIENCE, createProfile("type1"));
+        var result = service.validate(List.of(presentationWithTypes("VerifiableCredential", "type1", "type2")), EXPECTED_AUDIENCE, createProfile("type1"));
 
         assertThat(result).isSucceeded();
     }
 
-    private VerifiablePresentationContainer presentationWithTypes(String... types) {
-        var credential = createCredentialBuilder()
+    @Test
+    void verify_presentationWithoutBaseType_shouldNotVerifyPresentation() {
+        var result = validationService.validate(List.of(presentation("Foo", "VerifiableCredential", "type1")), EXPECTED_AUDIENCE, createProfile());
+
+        assertThat(result).isFailed().detail()
+                .isEqualTo("The presentation does not have the type 'VerifiablePresentation', its types are [Foo]");
+        verifyNoInteractions(verifier);
+    }
+
+    @Test
+    void verify_credentialWithoutBaseType_shouldNotVerifyPresentation() {
+        var result = validationService.validate(List.of(presentationWithTypes("type1")), EXPECTED_AUDIENCE, createProfile());
+
+        assertThat(result).isFailed().detail()
+                .isEqualTo("The credential does not have the type 'VerifiableCredential', its types are [type1]");
+        verifyNoInteractions(verifier);
+    }
+
+    @Test
+    void verify_oneCredentialWithoutBaseType_shouldNotVerifyPresentation() {
+        var presentation = createPresentationBuilder()
+                .holder(CONSUMER_DID)
+                .type("VerifiablePresentation")
+                .credentials(List.of(credential("VerifiableCredential", "type1"), credential("type2")))
+                .build();
+
+        var result = validationService.validate(List.of(new VerifiablePresentationContainer("test-vp", CredentialFormat.VC1_0_LD, presentation)), EXPECTED_AUDIENCE, createProfile());
+
+        assertThat(result).isFailed().detail()
+                .isEqualTo("The credential does not have the type 'VerifiableCredential', its types are [type2]");
+        verifyNoInteractions(verifier);
+    }
+
+    @Test
+    void verify_baseTypesAsExpandedIris_shouldSucceed() {
+        when(verifier.verifyPresentation(any(), any())).thenReturn(success());
+        var presentation = presentation(VC_PREFIX + "VerifiablePresentation", VC_PREFIX + "VerifiableCredential", "https://example.org/ns/type1");
+
+        var result = validationService.validate(List.of(presentation), EXPECTED_AUDIENCE, createProfile());
+
+        assertThat(result).isSucceeded();
+    }
+
+    private VerifiablePresentationContainer presentationWithTypes(String... credentialTypes) {
+        return presentation("VerifiablePresentation", credentialTypes);
+    }
+
+    private VerifiablePresentationContainer presentation(String presentationType, String... credentialTypes) {
+        var presentation = createPresentationBuilder()
+                .holder(CONSUMER_DID)
+                .type(presentationType)
+                .credentials(List.of(credential(credentialTypes)))
+                .build();
+        return new VerifiablePresentationContainer("test-vp", CredentialFormat.VC1_0_LD, presentation);
+    }
+
+    private VerifiableCredential credential(String... types) {
+        return createCredentialBuilder()
                 .types(List.of(types))
                 .credentialSubjects(List.of(CredentialSubject.Builder.newInstance()
                         .id(CONSUMER_DID)
                         .claim("some-claim", "some-val")
                         .build()))
                 .build();
-        var presentation = createPresentationBuilder()
-                .holder(CONSUMER_DID)
-                .type("VerifiablePresentation")
-                .credentials(List.of(credential))
-                .build();
-        return new VerifiablePresentationContainer("test-vp", CredentialFormat.VC1_0_LD, presentation);
     }
 
     private VerifiablePresentationContainer trustedPresentation() {

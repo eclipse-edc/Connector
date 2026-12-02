@@ -36,6 +36,7 @@ import static org.eclipse.edc.iam.decentralizedclaims.transform.TestData.EXAMPLE
 import static org.eclipse.edc.iam.decentralizedclaims.transform.TestData.EXAMPLE_VC_JSONLD_ISSUER_IS_URL;
 import static org.eclipse.edc.iam.decentralizedclaims.transform.TestData.EXAMPLE_VC_JSONLD_WITH_SCHEMA;
 import static org.eclipse.edc.iam.decentralizedclaims.transform.TestData.EXAMPLE_VC_SUB_IS_ARRAY_JSONLD;
+import static org.eclipse.edc.iam.verifiablecredentials.spi.VcConstants.VC_PREFIX;
 import static org.eclipse.edc.jsonld.test.TestJsonLd.expand;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -73,7 +74,7 @@ class JsonObjectToVerifiableCredentialTransformerTest {
 
         assertThat(vc).isNotNull();
         assertThat(vc.getCredentialSubject()).isNotNull().hasSize(1);
-        assertThat(vc.getType()).hasSize(2);
+        assertThat(vc.getType()).hasSize(2).contains(VC_PREFIX + "VerifiableCredential");
         assertThat(vc.getDescription()).isNotNull();
         assertThat(vc.getName()).isNotNull();
         assertThat(vc.getCredentialStatus()).isNotNull();
