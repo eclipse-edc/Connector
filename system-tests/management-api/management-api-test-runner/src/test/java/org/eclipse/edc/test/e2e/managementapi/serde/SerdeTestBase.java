@@ -107,9 +107,9 @@ abstract class SerdeTestBase {
 
         var expanded = jsonLd.expand(inputObject).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
-        // checks that the type is correctly expanded to the EDC namespace
+        // checks that the type is correctly expanded to the same type in the EDC namespace
         assertThat(expanded.getJsonArray(TYPE)).first().satisfies(t -> {
-            assertThat(((JsonString) t).getString()).startsWith(EDC_NAMESPACE);
+            assertThat(((JsonString) t).getString()).isEqualTo(EDC_NAMESPACE + inputObject.getString(TYPE));
         });
 
         return registry.transform(expanded, klass).orElseThrow(failure -> new RuntimeException());
