@@ -110,3 +110,4 @@
 - [2026-10-19 Request Scope Extractor](2026-10-19-request-scope-extractor)
 - [2026-10-20 NATS Subscriber Worker Pool](2026-10-20-nats-subscriber-worker-pool)
 - [2026-11-24 Conditional Dependency Resolution](2026-11-24-conditional-dependency-resolution)
+- [2026-12-02 Participant Context Deletion](2026-12-02-participant-context-deletion)
