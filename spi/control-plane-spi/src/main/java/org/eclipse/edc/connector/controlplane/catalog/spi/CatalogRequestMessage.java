@@ -18,6 +18,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.spi.query.QuerySpec;
+import org.jetbrains.annotations.Nullable;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.util.ArrayList;
@@ -32,12 +33,25 @@ public class CatalogRequestMessage extends ProtocolRemoteMessage {
 
     private List<String> additionalScopes = new ArrayList<>();
     private QuerySpec querySpec;
+    private String paginationQuery;
 
     private CatalogRequestMessage() {
     }
 
     public QuerySpec getQuerySpec() {
         return querySpec;
+    }
+
+    /**
+     * The query of a pagination link (e.g. {@code rel="next"}) that the counter-party returned for a previous catalog
+     * request, as it is in the link (already encoded). It is sent as the query of the catalog request, so that the
+     * counter-party returns the page the link points to.
+     *
+     * @return the query, or null for a request that does not follow a pagination link.
+     */
+    @Nullable
+    public String getPaginationQuery() {
+        return paginationQuery;
     }
 
     /**
@@ -82,6 +96,11 @@ public class CatalogRequestMessage extends ProtocolRemoteMessage {
 
         public CatalogRequestMessage.Builder querySpec(QuerySpec querySpec) {
             this.message.querySpec = querySpec;
+            return this;
+        }
+
+        public CatalogRequestMessage.Builder paginationQuery(String paginationQuery) {
+            this.message.paginationQuery = paginationQuery;
             return this;
         }
 

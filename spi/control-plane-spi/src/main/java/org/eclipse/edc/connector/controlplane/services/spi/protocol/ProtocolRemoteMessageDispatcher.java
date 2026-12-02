@@ -28,7 +28,8 @@ public interface ProtocolRemoteMessageDispatcher {
      * Binds and sends the message.
      *
      * @param participantContextId the participant context id
-     * @param responseType         the expected response type
+     * @param responseType         the expected response type, or {@link ProtocolResponse} to get the body together with
+     *                             the response headers
      * @param message              the message
      * @return a future that can be used to retrieve the response when the operation has completed
      */

@@ -28,7 +28,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 
 import static org.eclipse.edc.protocol.dsp.catalog.http.dispatcher.CatalogApiPaths.BASE_PATH;
-import static org.eclipse.edc.protocol.dsp.catalog.http.dispatcher.CatalogApiPaths.CATALOG_REQUEST;
 import static org.eclipse.edc.protocol.dsp.catalog.http.dispatcher.CatalogApiPaths.DATASET_REQUEST;
 
 /**
@@ -58,7 +57,7 @@ public class DspCatalogHttpDispatcherExtension implements ServiceExtension {
 
         messageDispatcher.registerMessage(
                 CatalogRequestMessage.class,
-                new PostDspHttpRequestFactory<>(remoteMessageSerializer, requestBasePathProvider, m -> BASE_PATH + CATALOG_REQUEST),
+                new PostDspHttpRequestFactory<>(remoteMessageSerializer, requestBasePathProvider, new CatalogRequestPathProvider()),
                 byteArrayBodyExtractor
         );
         messageDispatcher.registerMessage(
