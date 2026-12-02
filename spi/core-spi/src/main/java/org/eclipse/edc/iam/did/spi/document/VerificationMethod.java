@@ -123,9 +123,6 @@ public class VerificationMethod {
                 throw new IllegalArgumentException("Invalid public key material. Only one of publicKeyMultibase or publicKeyJwk should be provided.");
             }
 
-            if (method.publicKeyMultibase == null && method.publicKeyJwk == null) {
-                throw new IllegalArgumentException("One of publicKeyMultibase and publicKeyJwk must be provided.");
-            }
             return this.method;
         }
 

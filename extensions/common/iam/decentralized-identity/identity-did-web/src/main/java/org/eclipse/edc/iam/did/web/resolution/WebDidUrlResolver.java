@@ -28,6 +28,12 @@ class WebDidUrlResolver implements UnaryOperator<String> {
     private static final String DID_DOCUMENT = "did.json";
     private static final String WELL_KNOWN = "/.well-known";
     private static final Pattern ENCODED_PORT_SEPARATOR = Pattern.compile("%3A", Pattern.CASE_INSENSITIVE);
+    /**
+     * The characters of a method-specific identifier: idchar ({@code ALPHA / DIGIT / "." / "-" / "_" / pct-encoded}) and
+     * the colon that separates its segments.
+     */
+    private static final Pattern IDENTIFIER_CHARACTERS = Pattern.compile("[A-Za-z0-9._:%-]+");
+    private static final Pattern INCOMPLETE_PERCENT_ENCODING = Pattern.compile("%(?![0-9A-Fa-f]{2})");
 
     private final String scheme;
 
@@ -69,6 +75,12 @@ class WebDidUrlResolver implements UnaryOperator<String> {
         }
     }
 
+    private boolean isValid(String identifier) {
+        return IDENTIFIER_CHARACTERS.matcher(identifier).matches() &&
+                !INCOMPLETE_PERCENT_ENCODING.matcher(identifier).find() &&
+                !identifier.startsWith(":") && !identifier.endsWith(":") && !identifier.contains("::");
+    }
+
     private String extractIdentifier(String did) throws URISyntaxException {
         var uri = new URI(did);
         if (!DID_SCHEME.equalsIgnoreCase(uri.getScheme())) {
@@ -82,6 +94,10 @@ class WebDidUrlResolver implements UnaryOperator<String> {
             throw new IllegalArgumentException("Invalid DID format, the URN must not end with ':': " + did);
         }
 
-        return part.substring(DID_METHOD_PREFIX.length());
+        var identifier = part.substring(DID_METHOD_PREFIX.length());
+        if (uri.getRawFragment() != null || !isValid(identifier)) {
+            throw new IllegalArgumentException("Invalid DID format, the identifier contains characters that are not allowed in a DID: " + did);
+        }
+        return identifier;
     }
 }

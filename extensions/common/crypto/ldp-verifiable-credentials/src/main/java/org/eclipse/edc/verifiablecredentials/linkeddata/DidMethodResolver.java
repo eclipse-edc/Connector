@@ -61,6 +61,10 @@ public class DidMethodResolver implements MethodResolver {
         }
 
         var verificationMethod = candidates.get(0);
+        if (verificationMethod.getPublicKeyJwk() == null && verificationMethod.getPublicKeyMultibase() == null) {
+            // the key material is in a format that is not supported
+            throw new DocumentError(DocumentError.ErrorType.Unknown, "ProofVerificationMethod");
+        }
         return new DataIntegrityKeyPair(
                 URI.create(absoluteId(did, verificationMethod.getId())),
                 URI.create(verificationMethod.getType()),

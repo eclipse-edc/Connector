@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -47,6 +48,7 @@ import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class DidPublicKeyResolverImplTest {
@@ -382,5 +384,52 @@ class DidPublicKeyResolverImplTest {
 
         assertThat(result).isFailed();
         assertThat(result.isRetryable()).isTrue();
+    }
+
+    @Test
+    void resolve_fragmentContainsColon() {
+        var keyId = DID_URL + "#key:1";
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(createDidDocument(keyId)));
+
+        var result = resolver.resolveKey(keyId);
+
+        assertThat(result).isSucceeded();
+        verify(resolverRegistry).resolve(DID_URL);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { DID_URL + "?versionId=1#" + KEYID, DID_URL + "/some/path#" + KEYID, DID_URL + "/some/path", DID_URL + "?service=files" })
+    void resolve_didUrlWithPathOrQuery_shouldNotResolveDid(String didUrl) {
+        var result = resolver.resolveKey(didUrl);
+
+        assertThat(result).isFailed().detail().contains("DID URLs with a path or a query do not identify a verification method");
+        verifyNoInteractions(resolverRegistry);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "did:web", "did::example.com", "web:example.com#" + KEYID, "#" + KEYID })
+    void resolve_notDid_shouldNotResolveDid(String id) {
+        var result = resolver.resolveKey(id);
+
+        assertThat(result).isFailed().detail().contains("must conform to 'did:method:identifier[#fragment]'");
+        verifyNoInteractions(resolverRegistry);
+    }
+
+    @Test
+    void resolve_verificationMethodWithoutPublicKeyJwk() {
+        var multibase = VerificationMethod.Builder.newInstance().id(DID_URL + "#multibase-key").type(DidConstants.JSON_WEB_KEY_2020)
+                .controller(DID_URL).publicKeyMultibase("z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK").build();
+        var noKeyMaterial = VerificationMethod.Builder.newInstance().id(DID_URL + "#other-format-key").type(DidConstants.ED_25519_VERIFICATION_KEY_2018)
+                .controller(DID_URL).build();
+        var didDocument = createDidDocumentBuilder(DID_URL + "#" + KEYID)
+                .verificationMethod(List.of(multibase, noKeyMaterial))
+                .build();
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        assertThat(resolver.resolveKey(DID_URL + "#" + KEYID)).isSucceeded();
+        assertThat(resolver.resolveKey(DID_URL + "#multibase-key")).isFailed()
+                .detail().contains("has no 'publicKeyJwk'");
+        assertThat(resolver.resolveKey(DID_URL + "#other-format-key")).isFailed()
+                .detail().contains("has no 'publicKeyJwk'");
     }
 }

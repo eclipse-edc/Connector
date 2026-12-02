@@ -46,7 +46,7 @@ public class DidCredentialServiceUrlResolver implements CredentialServiceUrlReso
             return didDocument.mapFailure();
         }
         return didDocument.getContent().getService().stream()
-                .filter(s -> s.getType().equals(CREDENTIAL_SERVICE_TYPE))
+                .filter(s -> s.getTypes().contains(CREDENTIAL_SERVICE_TYPE) && s.getServiceEndpoint() != null)
                 .findFirst()
                 .map(service -> success(service.getServiceEndpoint()))
                 .orElseGet(() -> failure("No Service endpoint '%s' found on DID Document.".formatted(CREDENTIAL_SERVICE_TYPE)));

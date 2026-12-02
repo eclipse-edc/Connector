@@ -44,7 +44,7 @@ public class DidDiscoveryUrlResolver implements DiscoveryUrlResolver {
             return ServiceResult.badRequest("Failed to resolve DID '%s': %s".formatted(did, didDocument.getFailureDetail()));
         }
         return didDocument.getContent().getService().stream()
-                .filter(s -> DSP_SERVICE_TYPE.equals(s.getType()))
+                .filter(s -> s.getTypes().contains(DSP_SERVICE_TYPE) && s.getServiceEndpoint() != null)
                 .findFirst()
                 .map(s -> ServiceResult.success(s.getServiceEndpoint()))
                 .orElseGet(() -> ServiceResult.notFound("No '%s' service endpoint in DID document for '%s'".formatted(DSP_SERVICE_TYPE, did)));

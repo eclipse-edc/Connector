@@ -20,6 +20,7 @@ import org.eclipse.edc.iam.did.spi.resolution.DidResolverRegistry;
 import org.eclipse.edc.protocol.spi.discovery.DiscoveryRequest;
 import org.eclipse.edc.spi.result.ServiceFailure;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 
@@ -88,6 +89,25 @@ class DidDiscoveryUrlResolverTest {
                 new Service("svc-1", "OtherService", "https://other.example"),
                 new Service("svc-2", "DataService", DATA_SERVICE_URL),
                 new Service("svc-3", "DataService", "https://second.example"))));
+
+        var result = resolver.resolve(new DiscoveryRequest(DID, null));
+
+        assertThat(result.succeeded()).isTrue();
+        assertThat(result.getContent()).isEqualTo(DATA_SERVICE_URL);
+    }
+
+    @Test
+    void resolve_matchesAnyTypeAndSkipsEndpointsThatAreNotStrings() {
+        var didDocument = new ObjectMapper().readValue("""
+                {
+                  "id": "%s",
+                  "service": [
+                    {"id": "#map", "type": "DataService", "serviceEndpoint": {"uri": "https://map.example"}},
+                    {"id": "#set", "type": ["OtherService", "DataService"], "serviceEndpoint": ["%s"]}
+                  ]
+                }
+                """.formatted(DID, DATA_SERVICE_URL), DidDocument.class);
+        when(didResolverRegistry.resolve(eq(DID))).thenReturn(success(didDocument));
 
         var result = resolver.resolve(new DiscoveryRequest(DID, null));
 

@@ -19,6 +19,7 @@ import org.eclipse.edc.iam.did.spi.document.Service;
 import org.eclipse.edc.iam.did.spi.resolution.DidResolverRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 
@@ -72,6 +73,22 @@ class DidCredentialServiceUrlResolverTest {
         assertThat(resolver.resolve("did:web:participant"))
                 .isFailed()
                 .detail().isEqualTo("No Service endpoint 'CredentialService' found on DID Document.");
+    }
+
+    @Test
+    void resolve_serviceHasSeveralTypes() {
+        var did = new ObjectMapper().readValue("""
+                {
+                  "id": "test-did",
+                  "service": [
+                    {"id": "#map", "type": "CredentialService", "serviceEndpoint": {"uri": "https://foo.bar/map"}},
+                    {"id": "#set", "type": ["IssuerService", "CredentialService"], "serviceEndpoint": ["%s"]}
+                  ]
+                }
+                """.formatted(CREDENTIAL_SERVICE_URL), DidDocument.class);
+        when(registryMock.resolve(any())).thenReturn(success(did));
+
+        assertThat(resolver.resolve("did:web:participant")).isSucceeded().isEqualTo(CREDENTIAL_SERVICE_URL);
     }
 
     private DidDocument.Builder createDid() {

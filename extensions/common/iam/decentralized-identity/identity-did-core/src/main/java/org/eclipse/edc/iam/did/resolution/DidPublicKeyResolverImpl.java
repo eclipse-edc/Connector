@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 import static java.lang.String.format;
 import static java.util.Collections.emptyList;
@@ -40,13 +41,9 @@ import static org.eclipse.edc.iam.did.spi.document.DidConstants.ALLOWED_VERIFICA
 public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implements DidPublicKeyResolver {
 
     /**
-     * this regex pattern matches both DIDs and DIDs with a fragment (e.g. key-ID).
-     * Group 1 ("did")      = the did:method:identifier portion
-     * Group 2 ("fragment") = the #fragment portion
+     * A DID, without the path, query and fragment a DID URL may add to it.
      */
-    private static final Pattern PATTERN_DID_WITH_OPTIONAL_FRAGMENT = Pattern.compile("(?<did>did:.*:[^#]*)((#)(?<fragment>.*))?");
-    private static final String GROUP_DID = "did";
-    private static final String GROUP_FRAGMENT = "fragment";
+    private static final Pattern PATTERN_DID = Pattern.compile("did:[a-z0-9]+:[^/?#]+");
     private final DidResolverRegistry resolverRegistry;
 
     public DidPublicKeyResolverImpl(KeyParserRegistry registry, DidResolverRegistry resolverRegistry) {
@@ -69,16 +66,17 @@ public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implemen
             return Result.failure("The provided DID is null");
         }
 
-        var matcher = PATTERN_DID_WITH_OPTIONAL_FRAGMENT.matcher(id);
-        if (!matcher.matches()) {
-            return Result.failure("The given ID must conform to 'did:method:identifier[:fragment]' but did not");
+        // the DID of a DID URL ends at the first '/', '?' or '#'
+        var didEnd = IntStream.range(0, id.length()).filter(i -> "/?#".indexOf(id.charAt(i)) >= 0).findFirst().orElse(id.length());
+        var did = id.substring(0, didEnd);
+        if (!PATTERN_DID.matcher(did).matches()) {
+            return Result.failure("The given ID must conform to 'did:method:identifier[#fragment]' but did not");
         }
+        if (didEnd < id.length() && id.charAt(didEnd) != '#') {
+            return Result.failure("DID URLs with a path or a query do not identify a verification method: " + id);
+        }
+        var key = didEnd < id.length() ? id.substring(didEnd + 1) : null;
 
-        var did = matcher.group(GROUP_DID);
-        String key = null;
-        if (matcher.groupCount() > 1) {
-            key = matcher.group(GROUP_FRAGMENT);
-        }
         return resolveDidPublicKey(did, id, key, relationship);
     }
 
@@ -104,6 +102,9 @@ public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implemen
                 .compose(vm -> relationship == null || hasRelationship(didDocument, didUrl, vm, relationship) ? Result.success(vm) :
                         Result.failure("The verification method is not listed in the '%s' section of the DID document '%s'".formatted(relationship.property(), didUrl)));
         return verificationMethod.compose(vm -> {
+            if (vm.getPublicKeyJwk() == null) {
+                return Result.failure("The verification method '%s' has no 'publicKeyJwk', other key formats are not supported".formatted(vm.getId()));
+            }
             var key = new HashMap<>(vm.getPublicKeyJwk());
             key.put(JWKParameterNames.KEY_ID, vm.getId());
             try {

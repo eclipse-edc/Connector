@@ -19,6 +19,7 @@ import okhttp3.Response;
 import org.eclipse.edc.http.client.ResponseBodies;
 import org.eclipse.edc.http.spi.EdcHttpClient;
 import org.eclipse.edc.iam.did.spi.document.DidDocument;
+import org.eclipse.edc.iam.did.spi.document.Service;
 import org.eclipse.edc.iam.did.spi.resolution.DidResolver;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.Result;
@@ -27,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 
 import static java.lang.String.format;
 import static org.eclipse.edc.http.spi.FallbackFactories.retryWhenStatusNot2xxOr4xx;
@@ -108,6 +110,15 @@ public class WebDidResolver implements DidResolver {
             var didDocument = mapper.readValue(content.getContent(), DidDocument.class);
             if (!didKey.equals(didDocument.getId())) {
                 return Result.failure("DID document id '%s' does not match the resolved DID %s".formatted(didDocument.getId(), didKey));
+            }
+            // a service id may be relative to the DID, so the ids are compared as absolute DID URLs
+            var serviceIds = didDocument.getService().stream()
+                    .map(Service::getId)
+                    .filter(Objects::nonNull)
+                    .map(id -> id.startsWith(didKey) ? id : didKey + id)
+                    .toList();
+            if (serviceIds.stream().distinct().count() != serviceIds.size()) {
+                return Result.failure("DID document '%s' contains multiple service entries with the same id".formatted(didKey));
             }
             return Result.success(didDocument);
         } catch (IOException e) {
