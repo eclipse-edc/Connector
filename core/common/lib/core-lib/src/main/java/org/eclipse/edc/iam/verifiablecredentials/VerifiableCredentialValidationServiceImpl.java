@@ -29,6 +29,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.eclipse.edc.iam.verifiablecredentials.spi.VcConstants.VC_PREFIX;
+import static org.eclipse.edc.iam.verifiablecredentials.spi.VcConstants.VERIFIABLE_CREDENTIAL_TYPE;
+import static org.eclipse.edc.iam.verifiablecredentials.spi.VcConstants.VERIFIABLE_PRESENTATION_TYPE;
 import static org.eclipse.edc.spi.result.Result.failure;
 import static org.eclipse.edc.spi.result.Result.success;
 
@@ -66,27 +69,41 @@ public class VerifiableCredentialValidationServiceImpl implements VerifiableCred
     }
 
     private Result<Void> validatePresentation(String audience, VerifiablePresentationContainer verifiablePresentation, DataspaceProfileContext dataspaceProfileContext) {
-        var credentials = verifiablePresentation.presentation().getCredentials();
-        var presentationHolder = verifiablePresentation.presentation().getHolder();
+        var presentation = verifiablePresentation.presentation();
+        var credentials = presentation.getCredentials();
+        var presentationHolder = presentation.getHolder();
         var trustRule = trustRule(presentationHolder, dataspaceProfileContext);
         var baseRule = combine(baseRules);
 
-        // issuer trust and subject binding are checked first, on the parsed credentials: verifying the presentation
-        // resolves the keys of every credential issuer, and the base rules may fetch remote resources referenced by the
-        // credential (e.g. status lists, schemas), which is not needed for credentials that are not accepted anyway
-        return validateVerifiableCredentials(credentials, trustRule)
+        // the base types, issuer trust and subject binding are checked first, on the parsed presentation and credentials:
+        // verifying the presentation resolves the keys of every credential issuer, and the base rules may fetch remote
+        // resources referenced by the credential (e.g. status lists, schemas), which is not needed for credentials that are
+        // not accepted anyway
+        return hasBaseType("presentation", presentation.getTypes(), VERIFIABLE_PRESENTATION_TYPE)
+                .compose(u -> validateVerifiableCredentials(credentials, trustRule))
                 .compose(u -> presentationVerifier.verifyPresentation(verifiablePresentation, audience))
                 .compose(u -> validateVerifiableCredentials(credentials, baseRule));
     }
 
     private CredentialValidationRule trustRule(@Nullable String presentationHolder, DataspaceProfileContext dataspaceProfileContext) {
         var trustRules = new ArrayList<CredentialValidationRule>();
+        trustRules.add(credential -> hasBaseType("credential", credential.getType(), VERIFIABLE_CREDENTIAL_TYPE));
         trustRules.add(new HasValidIssuer(dataspaceProfileContext, matchAnyIssuerType));
 
         if (presentationHolder != null) {
             trustRules.add(new HasValidSubjectIds(presentationHolder));
         }
         return combine(trustRules);
+    }
+
+    /**
+     * Checks that the types contain the base type, either in compact form (JWT) or as expanded JSON-LD IRI.
+     */
+    private Result<Void> hasBaseType(String kind, List<String> types, String baseType) {
+        if (types.contains(baseType) || types.contains(VC_PREFIX + baseType)) {
+            return success();
+        }
+        return failure("The %s does not have the type '%s', its types are %s".formatted(kind, baseType, types));
     }
 
     @NotNull

@@ -40,6 +40,7 @@ public class TestFunctions {
                         .id("test-subject-id")
                         .claim("test-claim", "test-value")
                         .build())
+                .type("VerifiableCredential")
                 .type("test-type")
                 .issuer(TRUSTED_ISSUER)
                 .issuanceDate(now());
@@ -53,6 +54,6 @@ public class TestFunctions {
     }
 
     public static VerifiablePresentationContainer createPresentationContainer() {
-        return new VerifiablePresentationContainer("RAW_VP", CredentialFormat.VC1_0_LD, createPresentationBuilder().type("VerifiableCredential").build());
+        return new VerifiablePresentationContainer("RAW_VP", CredentialFormat.VC1_0_LD, createPresentationBuilder().type("VerifiablePresentation").build());
     }
 }
