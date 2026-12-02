@@ -68,6 +68,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -164,6 +165,23 @@ class DatasetResolverImplTest {
             var datasets = datasetResolver.query(createParticipantContext(), createParticipantAgent(), QuerySpec.none(), "protocol");
 
             assertThat(datasets).isNotNull().isEmpty();
+        }
+
+        @Test
+        void shouldLookUpMissingContractPolicyOncePerRequest() {
+            var withMissingPolicy = contractDefinitionBuilder("missing").contractPolicyId("missingPolicyId").build();
+            var withPolicy = contractDefinitionBuilder("found").contractPolicyId("contractPolicyId").build();
+            var assets = range(0, 10).mapToObj(it -> createAsset(String.valueOf(it)).build()).toList();
+            when(definitionResolver.resolveFor(any(), any())).thenReturn(new ResolvedContractDefinitions(List.of(withMissingPolicy, withPolicy)));
+            when(assetIndex.queryAssets(isA(QuerySpec.class))).thenAnswer(i -> assets.stream());
+            when(policyStore.findById("participantContextId", "missingPolicyId")).thenReturn(null);
+            when(policyStore.findById("participantContextId", "contractPolicyId")).thenReturn(PolicyDefinition.Builder.newInstance().policy(Policy.Builder.newInstance().build()).build());
+
+            var datasets = datasetResolver.query(createParticipantContext(), createParticipantAgent(), QuerySpec.none(), "protocol").toList();
+
+            assertThat(datasets).hasSize(10).allSatisfy(dataset -> assertThat(dataset.getOffers()).hasSize(1));
+            verify(policyStore, times(1)).findById("participantContextId", "missingPolicyId");
+            verify(policyStore, times(1)).findById("participantContextId", "contractPolicyId");
         }
 
         @Test
