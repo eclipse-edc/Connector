@@ -31,6 +31,7 @@ opentelemetry-instrumentation = "2.34.0"
 opentelemetry-proto = "1.11.1-alpha"
 parsson = "1.1.9"
 postgres = "42.7.15"
+protobuf = "4.36.2"
 restAssured = "6.3.0"
 rsApi = "4.0.0"
 swagger = "2.2.56"
@@ -90,6 +91,7 @@ testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupit
 testcontainers-postgres = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 testcontainers-vault = { module = "org.testcontainers:testcontainers-vault", version.ref = "testcontainers" }
 tink = { module = "com.google.crypto.tink:tink", version.ref = "tink" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 cel = { module = "dev.cel:cel", version.ref = "cel" }
 nats-client = { module = "io.nats:jnats", version.ref = "nats" }
 

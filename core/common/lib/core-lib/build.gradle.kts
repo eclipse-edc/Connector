@@ -39,6 +39,10 @@ dependencies {
     implementation(libs.dnsOverHttps)
     implementation(libs.nats.client)
     implementation(libs.swagger.annotations.jakarta)
+    constraints {
+        // tink brings an older protobuf runtime, which must not be older than the gencode used by CEL
+        implementation(libs.protobuf.java)
+    }
 
     testImplementation(project(":core:common:junit"))
     testImplementation(testFixtures(project(":core:common:junit")))
