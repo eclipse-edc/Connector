@@ -152,7 +152,8 @@
           "@id": "edc:additionalScopes",
           "@container": "@set"
         },
-        "querySpec": "edc:querySpec"
+        "querySpec": "edc:querySpec",
+        "paginationQuery": "edc:paginationQuery"
       }
     },
     "ContractRequest": {
