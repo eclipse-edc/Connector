@@ -438,6 +438,23 @@ paths:
       responses:
         default:
           description: Gets contract offers (=catalog) of a single connector
+          headers:
+            Edc-Pagination-Next:
+              description: "The query of the provider's next page link, if any: send\
+                \ the same request again with it as paginationQuery to get the next\
+                \ page"
+              style: simple
+              explode: false
+              schema:
+                type: string
+            Edc-Pagination-Prev:
+              description: "The query of the provider's previous page link, if any:\
+                \ send the same request again with it as paginationQuery to get the\
+                \ previous page"
+              style: simple
+              explode: false
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -472,6 +489,23 @@ paths:
       responses:
         default:
           description: Gets contract offers (=catalog) of a single connector
+          headers:
+            Edc-Pagination-Next:
+              description: "The query of the provider's next page link, if any: send\
+                \ the same request again with it as paginationQuery to get the next\
+                \ page"
+              style: simple
+              explode: false
+              schema:
+                type: string
+            Edc-Pagination-Prev:
+              description: "The query of the provider's previous page link, if any:\
+                \ send the same request again with it as paginationQuery to get the\
+                \ previous page"
+              style: simple
+              explode: false
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -5893,6 +5927,13 @@ components:
             type: string
         querySpec:
           $ref: "#/components/schemas/QuerySpec"
+        paginationQuery:
+          pattern: "^[^?#\\s\\u0000-\\u001f\\u007f][^#\\s\\u0000-\\u001f\\u007f]*$"
+          type: string
+          description: "The query of a pagination link of the provider's catalog,\
+            \ as returned in the Edc-Pagination-Next or Edc-Pagination-Prev header\
+            \ of a catalog response: the request is sent with it to get the page the\
+            \ link leads to."
       oneOf:
       - required:
         - protocol
