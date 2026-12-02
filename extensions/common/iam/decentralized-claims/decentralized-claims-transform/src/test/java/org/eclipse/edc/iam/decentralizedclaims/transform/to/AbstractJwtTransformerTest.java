@@ -20,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,6 +64,22 @@ class AbstractJwtTransformerTest {
 
         assertThat(result).isNotNull().hasSize(1)
                 .contains(2);
+    }
+
+    @Test
+    void listOrReturn_objectIsMappedToNull() {
+        var result = transformer.listOrReturn("2", o -> null);
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void listOrReturn_listWithNullElements() {
+        var obj = Arrays.asList("1", null, "3");
+
+        var result = transformer.listOrReturn(obj, o -> "1".equals(o.toString()) ? null : Integer.valueOf(o.toString()));
+
+        assertThat(result).containsExactly(3);
     }
 
 }

@@ -149,15 +149,18 @@ public class VcCelFunctions {
 
     /**
      * Mirrors {@code IsInValidityPeriod}, the rule applied by the credential verification pipeline: a credential is
-     * valid once issued and until it expires, with the expiration instant itself still valid. A malformed date is
-     * treated as invalid so this never widens access relative to that rule. Credentials arriving through the standard
-     * DCP flow have already passed it, so this is defence in depth for other claim sources.
+     * valid once issued and until it expires, with the expiration instant itself still valid. Both dates are optional.
+     * A malformed date is treated as invalid so this never widens access relative to that rule. Credentials arriving
+     * through the standard DCP flow have already passed it, so this is defence in depth for other claim sources.
      */
     private static boolean isValid(Object credential, Instant now) {
         var credentialMap = asMap(credential);
-        var issuance = instant(credentialMap.get(ISSUANCE_DATE));
-        if (issuance == null || issuance.isAfter(now)) {
-            return false;
+        var issuance = credentialMap.get(ISSUANCE_DATE);
+        if (issuance != null) {
+            var issuanceInstant = instant(issuance);
+            if (issuanceInstant == null || issuanceInstant.isAfter(now)) {
+                return false;
+            }
         }
         var expiration = credentialMap.get(EXPIRATION_DATE);
         if (expiration == null) {

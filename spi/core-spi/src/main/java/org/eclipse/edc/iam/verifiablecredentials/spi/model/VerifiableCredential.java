@@ -18,7 +18,7 @@ package org.eclipse.edc.iam.verifiablecredentials.spi.model;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -88,7 +88,7 @@ public class VerifiableCredential {
     }
 
     @JsonAlias({"issued", "validFrom"}) // some credentials like StatusList2021 don't adhere to the spec
-    @NotNull
+    @Nullable
     public Instant getIssuanceDate() {
         return issuanceDate;
     }
@@ -238,7 +238,10 @@ public class VerifiableCredential {
                 throw new IllegalArgumentException("VerifiableCredential must have a non-null, non-empty 'credentialSubject' property.");
             }
             Objects.requireNonNull(instance.issuer, "VerifiableCredential must have an 'issuer' property.");
-            Objects.requireNonNull(instance.issuanceDate, "Credential must contain `issuanceDate`/`validFrom` property.");
+            if (instance.dataModelVersion != DataModelVersion.V_2_0) {
+                // "validFrom" is optional in VCDM 2.0
+                Objects.requireNonNull(instance.issuanceDate, "Credential must contain `issuanceDate`/`validFrom` property.");
+            }
 
             return instance;
         }

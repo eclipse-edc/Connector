@@ -15,6 +15,7 @@
 package org.eclipse.edc.iam.decentralizedclaims.cel;
 
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialSubject;
+import org.eclipse.edc.iam.verifiablecredentials.spi.model.DataModelVersion;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.Issuer;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.VerifiableCredential;
 import org.eclipse.edc.participant.spi.ParticipantAgent;
@@ -179,6 +180,36 @@ class VcCelFunctionsTest {
         when(store.query(any())).thenReturn(List.of(CelExpression.Builder.newInstance().id("id").leftOperand("test")
                 .expression("ctx.agent.claims.vc.valid().hasCredential('NotYetValid')").description("d").build()));
         assertThat(fixedEngine.evaluateExpression("test", Operator.EQ, "null", params).getContent()).isFalse();
+    }
+
+    @Test
+    void credentialWithoutIssuanceDateIsValid() {
+        var vc = VerifiableCredential.Builder.newInstance()
+                .dataModelVersion(DataModelVersion.V_2_0)
+                .id("credential-NoValidFrom")
+                .types(List.of("VerifiableCredential", "NoValidFrom"))
+                .issuer(new Issuer("did:web:issuer", Map.of()))
+                .credentialSubject(CredentialSubject.Builder.newInstance().claim("memberOf", "Catena-X").build())
+                .build();
+
+        var result = evaluateResult("ctx.agent.claims.vc.valid().hasCredential('NoValidFrom')", paramsFor(List.of(vc)));
+
+        assertThat(result).isSucceeded();
+        assertThat(result.getContent()).isTrue();
+    }
+
+    @Test
+    void credentialWithMalformedIssuanceDateIsNotValid() {
+        var credential = Map.of(
+                "type", List.of("VerifiableCredential", "MalformedDate"),
+                "issuanceDate", "yesterday",
+                "credentialSubject", List.of(Map.of("memberOf", "Catena-X")));
+        var params = Map.<String, Object>of("agent", Map.of("id", "agent-1", "claims", Map.of("vc", List.of(credential))));
+
+        var result = evaluateResult("ctx.agent.claims.vc.valid().hasCredential('MalformedDate')", params);
+
+        assertThat(result).isSucceeded();
+        assertThat(result.getContent()).isFalse();
     }
 
     @Test

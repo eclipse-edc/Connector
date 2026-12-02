@@ -14,6 +14,7 @@
 
 package org.eclipse.edc.iam.verifiablecredentials.rules;
 
+import org.eclipse.edc.iam.verifiablecredentials.spi.model.DataModelVersion;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -80,6 +81,30 @@ class IsInValidityPeriodTest {
                 .build();
 
         assertThat(rule.apply(vc)).isSucceeded();
+    }
+
+    @Test
+    void noIssuanceDate_shouldSucceed() {
+        var vc = createCredentialBuilder()
+                .dataModelVersion(DataModelVersion.V_2_0)
+                .issuanceDate(null)
+                .build();
+
+        assertThat(rule.apply(vc)).isSucceeded();
+    }
+
+    @Test
+    void noIssuanceDate_expired_shouldFail() {
+        var vc = createCredentialBuilder()
+                .dataModelVersion(DataModelVersion.V_2_0)
+                .issuanceDate(null)
+                .expirationDate(NOW.minusSeconds(60))
+                .build();
+
+        assertThat(rule.apply(vc))
+                .isFailed()
+                .detail()
+                .isEqualTo("Credential expired.");
     }
 
     @Test

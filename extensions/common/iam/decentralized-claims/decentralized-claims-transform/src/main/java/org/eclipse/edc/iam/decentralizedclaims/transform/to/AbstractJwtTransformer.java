@@ -54,18 +54,19 @@ abstract class AbstractJwtTransformer<OUTPUT> implements TypeTransformer<String,
     /**
      * If provided object is a {@link Collection} then apply the transformation
      * method on every object composing the collection. Otherwise, apply the mapping
-     * function on the input object directly.
+     * function on the input object directly. {@code null} objects, and objects that the mapping function maps to
+     * {@code null}, are left out.
      */
     protected <T> List<T> listOrReturn(Object o, Function<Object, T> mapping) {
         if (o == null) {
             return emptyList();
-        } else if (o instanceof Collection<?>) {
-            return ((Collection<?>) o).stream()
-                    .map(mapping)
-                    .filter(Objects::nonNull)
-                    .toList();
         }
-        return List.of(mapping.apply(o));
+        var objects = o instanceof Collection<?> collection ? collection : List.of(o);
+        return objects.stream()
+                .filter(Objects::nonNull)
+                .map(mapping)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     protected boolean isVcDataModel2_0(JWTClaimsSet claimsSet) {
