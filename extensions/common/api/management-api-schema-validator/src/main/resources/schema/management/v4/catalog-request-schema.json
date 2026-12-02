@@ -42,6 +42,11 @@
         },
         "querySpec": {
           "$ref": "https://w3id.org/edc/connector/management/schema/v4/query-spec-schema.json#/definitions/QuerySpec"
+        },
+        "paginationQuery": {
+          "type": "string",
+          "description": "The query of a pagination link of the provider's catalog, as returned in the Edc-Pagination-Next or Edc-Pagination-Prev header of a catalog response: the request is sent with it to get the page the link leads to.",
+          "pattern": "^[^?#\\s\\u0000-\\u001f\\u007f][^#\\s\\u0000-\\u001f\\u007f]*$"
         }
       },
       "oneOf": [

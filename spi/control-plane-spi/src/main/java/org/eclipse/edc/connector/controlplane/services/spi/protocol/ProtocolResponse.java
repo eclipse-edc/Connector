@@ -14,8 +14,13 @@
 
 package org.eclipse.edc.connector.controlplane.services.spi.protocol;
 
+import org.jetbrains.annotations.Nullable;
+
+import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * The response to a {@link ProtocolRemoteMessageDispatcher#dispatch} with this class as response type: the body, as the
@@ -27,6 +32,8 @@ import java.util.Map;
  * @param <T>     the type of the extracted body.
  */
 public record ProtocolResponse<T>(T body, Map<String, List<String>> headers) {
+
+    private static final Pattern LINK = Pattern.compile("<([^>]*)>([^<]*)");
 
     public ProtocolResponse {
         headers = headers == null ? Map.of() : headers;
@@ -43,5 +50,46 @@ public record ProtocolResponse<T>(T body, Map<String, List<String>> headers) {
                 .filter(header -> header.getKey().equalsIgnoreCase(name))
                 .flatMap(header -> header.getValue().stream())
                 .toList();
+    }
+
+    /**
+     * The query of the first {@code Link} header link (RFC 8288) with one of the given relation types, e.g. the
+     * {@code next} link of a paginated catalog, as it is in the link: still encoded, without the leading {@code ?}.
+     * Links whose target is not a valid URI are ignored.
+     *
+     * @param relationTypes the relation types, compared ignoring the case.
+     * @return the query, or null if there is no such link, or it has no query.
+     */
+    public @Nullable String linkQuery(String... relationTypes) {
+        for (var header : headers("Link")) {
+            var links = LINK.matcher(header);
+            while (links.find()) {
+                if (hasRelationType(links.group(2), relationTypes)) {
+                    var query = rawQuery(links.group(1));
+                    if (query != null) {
+                        return query;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasRelationType(String linkParameters, String... relationTypes) {
+        return Arrays.stream(linkParameters.split("[;,]"))
+                .map(parameter -> parameter.split("=", 2))
+                .filter(parameter -> parameter.length == 2 && parameter[0].trim().equalsIgnoreCase("rel"))
+                .map(parameter -> parameter[1].replace("\"", "").trim())
+                .flatMap(relations -> Arrays.stream(relations.split("\\s+")))
+                .anyMatch(relation -> Arrays.stream(relationTypes).anyMatch(relation::equalsIgnoreCase));
+    }
+
+    private static @Nullable String rawQuery(String uri) {
+        try {
+            var query = URI.create(uri).getRawQuery();
+            return query == null || query.isBlank() ? null : query;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 }

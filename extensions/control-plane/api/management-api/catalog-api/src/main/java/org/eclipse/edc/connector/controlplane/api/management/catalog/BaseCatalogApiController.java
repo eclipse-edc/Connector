@@ -16,8 +16,10 @@ package org.eclipse.edc.connector.controlplane.api.management.catalog;
 
 import jakarta.json.JsonObject;
 import jakarta.ws.rs.container.AsyncResponse;
+import jakarta.ws.rs.core.Response;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest;
 import org.eclipse.edc.connector.controlplane.catalog.spi.DatasetRequest;
+import org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogPage;
 import org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogService;
 import org.eclipse.edc.participantcontext.single.spi.SingleParticipantContextSupplier;
 import org.eclipse.edc.spi.EdcException;
@@ -28,8 +30,12 @@ import org.eclipse.edc.web.spi.exception.BadGatewayException;
 import org.eclipse.edc.web.spi.exception.InvalidRequestException;
 import org.eclipse.edc.web.spi.exception.ValidationFailureException;
 
+import java.util.concurrent.CompletionException;
+
 import static org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest.CATALOG_REQUEST_TYPE;
 import static org.eclipse.edc.connector.controlplane.catalog.spi.DatasetRequest.DATASET_REQUEST_TYPE;
+import static org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogPage.NEXT_PAGINATION_QUERY_HEADER;
+import static org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogPage.PREVIOUS_PAGINATION_QUERY_HEADER;
 import static org.eclipse.edc.web.spi.exception.ServiceResultHandler.exceptionMapper;
 
 
@@ -58,11 +64,10 @@ public abstract class BaseCatalogApiController {
                 .orElseThrow(InvalidRequestException::new);
 
 
-        var scopes = request.getAdditionalScopes().toArray(new String[0]);
-        service.requestCatalog(participantContext, request.getCounterPartyId(), request.getCounterPartyAddress(), request.getProtocol(), request.getQuerySpec(), scopes)
+        service.requestCatalogPage(participantContext, request)
                 .whenComplete((result, throwable) -> {
                     try {
-                        response.resume(toResponse(result, throwable));
+                        response.resume(toCatalogResponse(result, throwable));
                     } catch (Throwable mapped) {
                         response.resume(mapped);
                     }
@@ -88,7 +93,24 @@ public abstract class BaseCatalogApiController {
                 });
     }
 
-    private byte[] toResponse(StatusResult<byte[]> result, Throwable throwable) throws Throwable {
+    /**
+     * The provider's catalog, with the queries of its pagination links in the {@link CatalogPage#NEXT_PAGINATION_QUERY_HEADER}
+     * and {@link CatalogPage#PREVIOUS_PAGINATION_QUERY_HEADER} headers, exposed to browser clients.
+     */
+    private Response toCatalogResponse(StatusResult<CatalogPage> result, Throwable throwable) throws Throwable {
+        var page = toResponse(result, throwable);
+        var response = Response.ok(page.catalog())
+                .header("Access-Control-Expose-Headers", NEXT_PAGINATION_QUERY_HEADER + ", " + PREVIOUS_PAGINATION_QUERY_HEADER);
+        if (page.nextPaginationQuery() != null) {
+            response.header(NEXT_PAGINATION_QUERY_HEADER, page.nextPaginationQuery());
+        }
+        if (page.previousPaginationQuery() != null) {
+            response.header(PREVIOUS_PAGINATION_QUERY_HEADER, page.previousPaginationQuery());
+        }
+        return response.build();
+    }
+
+    private <T> T toResponse(StatusResult<T> result, Throwable throwable) throws Throwable {
         if (throwable == null) {
             if (result.succeeded()) {
                 return result.getContent();
@@ -96,8 +118,10 @@ public abstract class BaseCatalogApiController {
                 throw new BadGatewayException(result.getFailureDetail());
             }
         } else {
-            if (throwable instanceof EdcException || throwable.getCause() instanceof EdcException) {
-                throw new BadGatewayException(throwable.getMessage());
+            // a failure of a dependent stage comes wrapped in a CompletionException, whose message is the cause's toString
+            var cause = throwable instanceof CompletionException && throwable.getCause() != null ? throwable.getCause() : throwable;
+            if (cause instanceof EdcException || cause.getCause() instanceof EdcException) {
+                throw new BadGatewayException(cause.getMessage());
             } else {
                 throw throwable;
             }

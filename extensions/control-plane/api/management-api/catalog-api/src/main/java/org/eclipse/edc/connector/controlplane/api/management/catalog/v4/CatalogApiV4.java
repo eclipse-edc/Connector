@@ -16,6 +16,7 @@ package org.eclipse.edc.connector.controlplane.api.management.catalog.v4;
 
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -38,6 +39,14 @@ public interface CatalogApiV4 {
                             mediaType = "application/json",
                             schema = @Schema(ref = "https://w3id.org/dspace/2025/1/catalog/catalog-schema.json")
                     ),
+                    headers = {
+                            @Header(name = "Edc-Pagination-Next", description = "The query of the provider's next page link, if any: " +
+                                    "send the same request again with it as paginationQuery to get the next page",
+                                    schema = @Schema(type = "string")),
+                            @Header(name = "Edc-Pagination-Prev", description = "The query of the provider's previous page link, if any: " +
+                                    "send the same request again with it as paginationQuery to get the previous page",
+                                    schema = @Schema(type = "string"))
+                    },
                     description = "Gets contract offers (=catalog) of a single connector")}
     )
     void requestCatalogV4(JsonObject request, @Suspended AsyncResponse response);

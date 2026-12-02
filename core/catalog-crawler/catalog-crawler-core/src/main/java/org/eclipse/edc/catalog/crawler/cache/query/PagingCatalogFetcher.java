@@ -32,8 +32,6 @@ import org.jetbrains.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
-import java.net.URI;
-import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 
@@ -60,7 +58,7 @@ import static org.eclipse.edc.federatedcatalog.util.FederatedCatalogUtil.merge;
  */
 public class PagingCatalogFetcher {
 
-    private static final Pattern LINK = Pattern.compile("<([^>]*)>([^<]*)");
+    private static final Pattern NEXT_RELATION = Pattern.compile("rel\\s*=\\s*\"?[^\";,]*\\bnext\\b", Pattern.CASE_INSENSITIVE);
 
     private final ProtocolRemoteMessageDispatcher messageDispatcher;
     private final Monitor monitor;
@@ -108,7 +106,7 @@ public class PagingCatalogFetcher {
                     return readCatalogFrom(result)
                             .thenApply(catalog -> copy(catalog).build())
                             .thenCompose(catalog -> fetchNextPages(participantContextId, catalogRequest, page, batchSize, catalog,
-                                    nextLinkQuery(result.getContent())));
+                                    nextLinkQuery(catalogRequest, result.getContent())));
                 });
     }
 
@@ -154,41 +152,22 @@ public class PagingCatalogFetcher {
     }
 
     /**
-     * The query of the {@code rel="next"} link of the response (RFC 8288), as it is in the link, or null if there is
-     * none, or it has no query.
+     * The query of the {@code rel="next"} link of the response, as it is in the link, or null if there is none, or it
+     * has no query that can be followed (e.g. the link is not a valid URI), which is logged.
      */
-    private @Nullable String nextLinkQuery(@Nullable ProtocolResponse<?> response) {
+    private @Nullable String nextLinkQuery(CatalogRequestMessage catalogRequest, @Nullable ProtocolResponse<?> response) {
         if (response == null) {
             return null;
         }
-        for (var header : response.headers("Link")) {
-            var links = LINK.matcher(header);
-            while (links.find()) {
-                if (isNext(links.group(2))) {
-                    return rawQuery(links.group(1));
-                }
-            }
+        var query = response.linkQuery("next");
+        if (query == null) {
+            response.headers("Link").stream()
+                    .filter(header -> NEXT_RELATION.matcher(header).find())
+                    .findFirst()
+                    .ifPresent(header -> monitor.warning(format("Ignoring the next link of the catalog of %s, it has no query that can be followed: %s",
+                            catalogRequest.getCounterPartyAddress(), header)));
         }
-        return null;
-    }
-
-    private boolean isNext(String linkParameters) {
-        return Arrays.stream(linkParameters.split("[;,]"))
-                .map(String::trim)
-                .filter(parameter -> parameter.regionMatches(true, 0, "rel=", 0, 4))
-                .map(parameter -> parameter.substring(4).replace("\"", "").trim())
-                .flatMap(relations -> Arrays.stream(relations.split("\\s+")))
-                .anyMatch("next"::equalsIgnoreCase);
-    }
-
-    private @Nullable String rawQuery(String uri) {
-        try {
-            var query = URI.create(uri).getRawQuery();
-            return query == null || query.isBlank() ? null : query;
-        } catch (IllegalArgumentException e) {
-            monitor.warning(format("Ignoring the catalog next link %s: %s", uri, e.getMessage()));
-            return null;
-        }
+        return query;
     }
 
     private CompletableFuture<Catalog> readCatalogFrom(StatusResult<ProtocolResponse> result) {

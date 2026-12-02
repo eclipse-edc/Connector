@@ -18,6 +18,7 @@ import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequest;
 import org.eclipse.edc.connector.controlplane.catalog.spi.DatasetRequest;
+import org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogPage;
 import org.eclipse.edc.connector.controlplane.services.spi.catalog.CatalogService;
 import org.eclipse.edc.junit.annotations.ApiTest;
 import org.eclipse.edc.participantcontext.single.spi.SingleParticipantContextSupplier;
@@ -36,6 +37,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 import static io.restassured.RestAssured.given;
 import static io.restassured.http.ContentType.JSON;
@@ -48,10 +50,15 @@ import static org.eclipse.edc.connector.controlplane.catalog.spi.DatasetRequest.
 import static org.eclipse.edc.connector.controlplane.catalog.spi.DatasetRequest.DATASET_REQUEST_TYPE_TERM;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.spi.response.ResponseStatus.FATAL_ERROR;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -74,7 +81,7 @@ public abstract class BaseCatalogApiControllerTest extends RestControllerTestBas
         var request = CatalogRequest.Builder.newInstance().counterPartyAddress("http://url").build();
         when(validatorRegistry.validate(any(), any())).thenReturn(ValidationResult.success());
         when(transformerRegistry.transform(any(), eq(CatalogRequest.class))).thenReturn(Result.success(request));
-        when(service.requestCatalog(any(), any(), any(), any(), any())).thenReturn(completedFuture(StatusResult.success("{}".getBytes())));
+        when(service.requestCatalogPage(any(), any())).thenReturn(completedFuture(StatusResult.success(new CatalogPage("{}".getBytes(), null, null))));
         var requestBody = Json.createObjectBuilder().add(TYPE, CATALOG_REQUEST_TYPE_TERM).add(CatalogRequest.CATALOG_REQUEST_PROTOCOL, "any").build();
 
         given()
@@ -125,7 +132,7 @@ public abstract class BaseCatalogApiControllerTest extends RestControllerTestBas
         var request = CatalogRequest.Builder.newInstance().counterPartyAddress("http://url").build();
         when(validatorRegistry.validate(any(), any())).thenReturn(ValidationResult.success());
         when(transformerRegistry.transform(any(), eq(CatalogRequest.class))).thenReturn(Result.success(request));
-        when(service.requestCatalog(any(), any(), any(), any(), any())).thenReturn(completedFuture(StatusResult.failure(FATAL_ERROR, "error")));
+        when(service.requestCatalogPage(any(), any())).thenReturn(completedFuture(StatusResult.failure(FATAL_ERROR, "error")));
 
         var requestBody = Json.createObjectBuilder().add(TYPE, CATALOG_REQUEST_TYPE_TERM).add(CatalogRequest.CATALOG_REQUEST_PROTOCOL, "any").build();
 
@@ -143,7 +150,7 @@ public abstract class BaseCatalogApiControllerTest extends RestControllerTestBas
         var request = CatalogRequest.Builder.newInstance().counterPartyAddress("http://url").build();
         when(validatorRegistry.validate(any(), any())).thenReturn(ValidationResult.success());
         when(transformerRegistry.transform(any(), eq(CatalogRequest.class))).thenReturn(Result.success(request));
-        when(service.requestCatalog(any(), any(), any(), any(), any())).thenReturn(failedFuture(new EdcException("error")));
+        when(service.requestCatalogPage(any(), any())).thenReturn(failedFuture(new EdcException("error")));
         var requestBody = Json.createObjectBuilder().add(TYPE, CATALOG_REQUEST_TYPE_TERM).add(CatalogRequest.CATALOG_REQUEST_PROTOCOL, "any").build();
 
         given()
@@ -249,11 +256,92 @@ public abstract class BaseCatalogApiControllerTest extends RestControllerTestBas
     }
 
     @Test
+    void requestCatalog_shouldReturnPaginationQueriesOfTheProviderInHeaders() {
+        var request = CatalogRequest.Builder.newInstance().counterPartyAddress("http://url").paginationQuery("continuationToken=abc").build();
+        when(validatorRegistry.validate(any(), any())).thenReturn(ValidationResult.success());
+        when(transformerRegistry.transform(any(), eq(CatalogRequest.class))).thenReturn(Result.success(request));
+        when(service.requestCatalogPage(any(), any())).thenReturn(completedFuture(StatusResult.success(
+                new CatalogPage("{\"dataset\":[]}".getBytes(), "continuationToken=next+a%2Bb", "continuationToken=prev"))));
+        var requestBody = Json.createObjectBuilder().add(TYPE, CATALOG_REQUEST_TYPE_TERM).add(CatalogRequest.CATALOG_REQUEST_PROTOCOL, "any").build();
+
+        given()
+                .port(port)
+                .contentType(JSON)
+                .body(requestBody)
+                .post(baseUrl() + "/request")
+                .then()
+                .statusCode(200)
+                .contentType(JSON)
+                .body("dataset", hasSize(0))
+                .header("Edc-Pagination-Next", "continuationToken=next+a%2Bb")
+                .header("Edc-Pagination-Prev", "continuationToken=prev")
+                .header("Access-Control-Expose-Headers", "Edc-Pagination-Next, Edc-Pagination-Prev");
+        verify(service).requestCatalogPage(any(), same(request));
+    }
+
+    @Test
+    void requestCatalog_shouldNotReturnPaginationHeaders_whenTheProviderSentNoLinks() {
+        var request = CatalogRequest.Builder.newInstance().counterPartyAddress("http://url").build();
+        when(validatorRegistry.validate(any(), any())).thenReturn(ValidationResult.success());
+        when(transformerRegistry.transform(any(), eq(CatalogRequest.class))).thenReturn(Result.success(request));
+        when(service.requestCatalogPage(any(), any())).thenReturn(completedFuture(StatusResult.success(new CatalogPage("{}".getBytes(), null, null))));
+        var requestBody = Json.createObjectBuilder().add(TYPE, CATALOG_REQUEST_TYPE_TERM).add(CatalogRequest.CATALOG_REQUEST_PROTOCOL, "any").build();
+
+        given()
+                .port(port)
+                .contentType(JSON)
+                .body(requestBody)
+                .post(baseUrl() + "/request")
+                .then()
+                .statusCode(200)
+                .header("Edc-Pagination-Next", nullValue())
+                .header("Edc-Pagination-Prev", nullValue());
+    }
+
+    @Test
+    void requestCatalog_shouldReturnBadGatewayWithTheCauseMessage_whenServiceStageFails() {
+        var request = CatalogRequest.Builder.newInstance().counterPartyAddress("http://url").build();
+        when(validatorRegistry.validate(any(), any())).thenReturn(ValidationResult.success());
+        when(transformerRegistry.transform(any(), eq(CatalogRequest.class))).thenReturn(Result.success(request));
+        when(service.requestCatalogPage(any(), any())).thenReturn(failedFuture(new CompletionException(new EdcException("Unable to obtain credentials"))));
+        var requestBody = Json.createObjectBuilder().add(TYPE, CATALOG_REQUEST_TYPE_TERM).add(CatalogRequest.CATALOG_REQUEST_PROTOCOL, "any").build();
+
+        given()
+                .port(port)
+                .contentType(JSON)
+                .body(requestBody)
+                .post(baseUrl() + "/request")
+                .then()
+                .statusCode(502)
+                .body(containsString("Unable to obtain credentials"))
+                .body(not(containsString("EdcException")));
+    }
+
+    @Test
+    void requestCatalog_shouldReturnOnlyThePreviousPaginationHeader_whenTheProviderSentOnlyThePreviousLink() {
+        var request = CatalogRequest.Builder.newInstance().counterPartyAddress("http://url").build();
+        when(validatorRegistry.validate(any(), any())).thenReturn(ValidationResult.success());
+        when(transformerRegistry.transform(any(), eq(CatalogRequest.class))).thenReturn(Result.success(request));
+        when(service.requestCatalogPage(any(), any())).thenReturn(completedFuture(StatusResult.success(new CatalogPage("{}".getBytes(), null, "continuationToken=prev"))));
+        var requestBody = Json.createObjectBuilder().add(TYPE, CATALOG_REQUEST_TYPE_TERM).add(CatalogRequest.CATALOG_REQUEST_PROTOCOL, "any").build();
+
+        given()
+                .port(port)
+                .contentType(JSON)
+                .body(requestBody)
+                .post(baseUrl() + "/request")
+                .then()
+                .statusCode(200)
+                .header("Edc-Pagination-Next", nullValue())
+                .header("Edc-Pagination-Prev", "continuationToken=prev");
+    }
+
+    @Test
     void requestCatalog_withAdditionalScopes() {
         var request = CatalogRequest.Builder.newInstance().counterPartyAddress("http://url").build();
         when(validatorRegistry.validate(any(), any())).thenReturn(ValidationResult.success());
         when(transformerRegistry.transform(argThat(o -> o instanceof JsonObject jo && jo.containsKey(CatalogRequest.CATALOG_REQUEST_ADDITIONAL_SCOPES)), eq(CatalogRequest.class))).thenReturn(Result.success(request));
-        when(service.requestCatalog(any(), any(), any(), any(), any())).thenReturn(completedFuture(StatusResult.success("{}".getBytes())));
+        when(service.requestCatalogPage(any(), any())).thenReturn(completedFuture(StatusResult.success(new CatalogPage("{}".getBytes(), null, null))));
         var requestBody = Json.createObjectBuilder()
                 .add(TYPE, CATALOG_REQUEST_TYPE_TERM)
                 .add(CatalogRequest.CATALOG_REQUEST_PROTOCOL, "any")
