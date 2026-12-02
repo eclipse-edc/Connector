@@ -41,6 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.eclipse.edc.connector.controlplane.transfer.spi.testfixtures.store.TestFunctions.createTransferProcess;
+import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcess.Type.CONSUMER;
+import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcess.Type.PROVIDER;
 import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates.COMPLETED;
 import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates.INITIAL;
 import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates.REQUESTING;
@@ -564,6 +566,27 @@ public abstract class TransferProcessStoreTestBase {
             var result = getTransferProcessStore().findAll(querySpec);
 
             assertThat(result).extracting(TransferProcess::getTransferType).containsOnly("type4");
+        }
+
+        @Test
+        void queryByCorrelationIdTypeAndContractId() {
+            getTransferProcessStore().save(TestFunctions.createTransferProcessBuilder("provider-of-agreement").type(PROVIDER)
+                    .correlationId("consumerPid").contractId("agreementId").build());
+            getTransferProcessStore().save(TestFunctions.createTransferProcessBuilder("consumer-side").type(CONSUMER)
+                    .correlationId("consumerPid").contractId("agreementId").build());
+            getTransferProcessStore().save(TestFunctions.createTransferProcessBuilder("provider-of-another-agreement").type(PROVIDER)
+                    .correlationId("consumerPid").contractId("anotherAgreementId").build());
+            getTransferProcessStore().save(TestFunctions.createTransferProcessBuilder("other-correlation-id").type(PROVIDER)
+                    .correlationId("anotherConsumerPid").contractId("agreementId").build());
+            var querySpec = QuerySpec.Builder.newInstance()
+                    .filter(criterion("correlationId", "=", "consumerPid"))
+                    .filter(criterion("type", "=", PROVIDER.name()))
+                    .filter(criterion("contractId", "=", "agreementId"))
+                    .build();
+
+            var result = getTransferProcessStore().findAll(querySpec);
+
+            assertThat(result).extracting(TransferProcess::getId).containsExactly("provider-of-agreement");
         }
 
         @Test
