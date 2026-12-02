@@ -16,6 +16,7 @@ package org.eclipse.edc.iam.decentralizedclaims.issuer.configuration;
 
 import org.eclipse.edc.iam.decentralizedclaims.cel.VcClaimMapper;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialSubject;
+import org.eclipse.edc.iam.verifiablecredentials.spi.model.DataModelVersion;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.Issuer;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.VerifiableCredential;
 import org.eclipse.edc.json.JacksonTypeManager;
@@ -85,6 +86,28 @@ public class VeClaimMapperTest {
         assertThat(result.value()).asInstanceOf(list(Map.class))
                 .singleElement()
                 .satisfies(credential -> assertThat(credential).doesNotContainKey("expirationDate"));
+    }
+
+    @Test
+    void mapClaim_omitsIssuanceDateWhenAbsent() {
+        var vc = VerifiableCredential.Builder.newInstance()
+                .dataModelVersion(DataModelVersion.V_2_0)
+                .id("credential-1")
+                .types(List.of("VerifiableCredential"))
+                .issuer(new Issuer("https://example.edu/issuers/14", Map.of()))
+                .credentialSubject(CredentialSubject.Builder.newInstance().id("did:web:subject").claim("alumniOf", "Example University").build())
+                .build();
+        Map<String, Object> claims = Map.of("vc", List.of(vc));
+        var objectMapper = new JacksonTypeManager().getMapper();
+        Map<String, Object> persistedClaims = objectMapper.readValue(objectMapper.writeValueAsString(claims), new TypeReference<>() { });
+
+        var result = mapper.mapClaim(new ParticipantAgent("agent-id", claims, Map.of()));
+        var persistedResult = mapper.mapClaim(new ParticipantAgent("agent-id", persistedClaims, Map.of()));
+
+        assertThat(result.value()).asInstanceOf(list(Map.class))
+                .singleElement()
+                .satisfies(credential -> assertThat(credential).doesNotContainKey("issuanceDate"));
+        assertThat(persistedResult.value()).isEqualTo(result.value());
     }
 
     @Test

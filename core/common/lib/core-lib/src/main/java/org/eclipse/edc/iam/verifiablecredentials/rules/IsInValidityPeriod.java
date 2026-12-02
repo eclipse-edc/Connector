@@ -22,7 +22,8 @@ import java.time.Clock;
 
 /**
  * Rule that verifies, that a credential is already valid ({@code issuanceDate} is before NOW), and that it is not yet expired.
- * {@code expirationDate} is not mandatory, so expiration is only checked if it is present.
+ * {@code expirationDate} is not mandatory, so expiration is only checked if it is present. The same goes for the
+ * {@code issuanceDate}, which a VCDM 2.0 credential ({@code validFrom}) may omit.
  */
 public class IsInValidityPeriod implements CredentialValidationRule {
     private final Clock clock;
@@ -34,8 +35,7 @@ public class IsInValidityPeriod implements CredentialValidationRule {
     @Override
     public Result<Void> apply(VerifiableCredential credential) {
         var now = clock.instant();
-        // issuance date can not be null, due to builder validation
-        if (credential.getIssuanceDate().isAfter(now)) {
+        if (credential.getIssuanceDate() != null && credential.getIssuanceDate().isAfter(now)) {
             return Result.failure("Credential is not yet valid.");
         }
         if (credential.getExpirationDate() != null && credential.getExpirationDate().isBefore(now)) {

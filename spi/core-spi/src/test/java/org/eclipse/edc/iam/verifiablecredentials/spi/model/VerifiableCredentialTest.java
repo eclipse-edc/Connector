@@ -57,6 +57,29 @@ class VerifiableCredentialTest {
     }
 
     @Test
+    void build_vcdm11_noIssuanceDate() {
+        assertThatThrownBy(() -> VerifiableCredential.Builder.newInstance()
+                .credentialSubject(new CredentialSubject())
+                .issuer(new Issuer("http://test.issuer", Map.of()))
+                .type("test-type")
+                .build())
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("issuanceDate");
+    }
+
+    @Test
+    void build_vcdm20_noValidFrom() {
+        var vc = VerifiableCredential.Builder.newInstance()
+                .dataModelVersion(DataModelVersion.V_2_0)
+                .credentialSubject(new CredentialSubject())
+                .issuer(new Issuer("http://test.issuer", Map.of()))
+                .type("test-type")
+                .build();
+
+        assertThat(vc.getValidFrom()).isNull();
+    }
+
+    @Test
     void build_emptyContexts() {
         assertThatThrownBy(() -> VerifiableCredential.Builder.newInstance()
                 .credentialSubject(new CredentialSubject())

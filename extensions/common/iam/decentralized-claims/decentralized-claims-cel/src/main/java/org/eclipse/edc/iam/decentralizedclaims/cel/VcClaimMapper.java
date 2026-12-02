@@ -71,8 +71,10 @@ public class VcClaimMapper implements CelParticipantAgentClaimMapper {
         cred.put("type", credential.getType());
         cred.put("credentialSubject", credential.getCredentialSubject().stream().map(this::toSubjectMap).collect(Collectors.toList()));
         cred.put("issuer", toIssuerMap(credential.getIssuer()));
-        cred.put("issuanceDate", credential.getIssuanceDate().toString());
-        // optional: only emitted when present, so expressions must not assume it exists
+        // optional: only emitted when present, so expressions must not assume they exist
+        if (credential.getIssuanceDate() != null) {
+            cred.put("issuanceDate", credential.getIssuanceDate().toString());
+        }
         if (credential.getExpirationDate() != null) {
             cred.put("expirationDate", credential.getExpirationDate().toString());
         }
@@ -90,7 +92,10 @@ public class VcClaimMapper implements CelParticipantAgentClaimMapper {
         cred.put("type", credential.get("type") instanceof List<?> type ? type : List.of());
         cred.put("credentialSubject", credential.get("credentialSubject") instanceof List<?> subjects ? subjects : List.of());
         cred.put("issuer", toSerializedIssuerMap(credential.get("issuer")));
-        cred.put("issuanceDate", toDateString(credential.get("issuanceDate")));
+        var issuanceDate = toDateString(credential.get("issuanceDate"));
+        if (issuanceDate != null) {
+            cred.put("issuanceDate", issuanceDate);
+        }
         var expirationDate = toDateString(credential.get("expirationDate"));
         if (expirationDate != null) {
             cred.put("expirationDate", expirationDate);
