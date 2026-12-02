@@ -84,6 +84,7 @@ public class DcpScopeRegistryImpl implements DcpScopeRegistry {
     public ServiceResult<List<DcpScope>> getDefaultScopes() {
         var query = QuerySpec.Builder.newInstance()
                 .filter(Criterion.criterion("type", "=", DcpScope.Type.DEFAULT.name()))
+                .unlimited()
                 .build();
         return transactionContext.execute(() -> store.query(query).flatMap(ServiceResult::from));
     }
@@ -92,6 +93,7 @@ public class DcpScopeRegistryImpl implements DcpScopeRegistry {
     public ServiceResult<List<DcpScope>> getScopeMapping() {
         var query = QuerySpec.Builder.newInstance()
                 .filter(Criterion.criterion("type", "=", DcpScope.Type.POLICY.name()))
+                .unlimited()
                 .build();
         return transactionContext.execute(() -> store.query(query).flatMap(ServiceResult::from));
     }

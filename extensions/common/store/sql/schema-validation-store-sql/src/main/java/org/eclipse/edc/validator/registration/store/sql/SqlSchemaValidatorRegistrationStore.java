@@ -63,6 +63,7 @@ public class SqlSchemaValidatorRegistrationStore extends AbstractSqlStore implem
     public List<SchemaValidatorRegistration> findByVersionAndValidatedType(String version, String validatedType) {
         var query = QuerySpec.Builder.newInstance()
                 .filter(List.of(new Criterion("version", "=", version), new Criterion("validatedType", "=", validatedType)))
+                .unlimited()
                 .build();
         try (var stream = findAll(query)) {
             return stream.toList();

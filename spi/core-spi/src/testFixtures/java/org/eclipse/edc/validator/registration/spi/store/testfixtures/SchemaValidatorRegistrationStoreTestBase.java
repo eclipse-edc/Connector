@@ -80,6 +80,16 @@ public abstract class SchemaValidatorRegistrationStoreTestBase {
     }
 
     @Test
+    void findByVersionAndValidatedType_shouldReturnAll_whenMoreThanTheDefaultQueryLimit() {
+        IntStream.range(0, 60).forEach(i -> getStore().create(registration(randomId(), "v5", "Asset", "https://example.com/schema/asset-" + i + ".json")));
+        getStore().create(registration(randomId(), "v5", "PolicyDefinition", "https://example.com/schema/policy.json"));
+
+        var result = getStore().findByVersionAndValidatedType("v5", "Asset");
+
+        assertThat(result).hasSize(60).allSatisfy(r -> assertThat(r.getValidatedType()).isEqualTo("Asset"));
+    }
+
+    @Test
     void findById_whenMissing_shouldReturnNull() {
         assertThat(getStore().findById("missing")).isNull();
     }

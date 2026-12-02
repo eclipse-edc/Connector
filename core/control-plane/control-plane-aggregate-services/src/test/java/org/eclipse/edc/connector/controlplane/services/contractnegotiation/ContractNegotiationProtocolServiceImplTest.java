@@ -42,12 +42,14 @@ import org.eclipse.edc.participant.spi.ParticipantAgent;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.policy.model.PolicyType;
+import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.result.ServiceFailure;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.spi.result.StoreResult;
+import org.eclipse.edc.store.ReflectionBasedQueryResolver;
 import org.eclipse.edc.transaction.spi.NoopTransactionContext;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 import org.jspecify.annotations.NonNull;
@@ -63,9 +65,11 @@ import org.junit.jupiter.params.support.ParameterDeclarations;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static java.util.Collections.emptyMap;
@@ -193,14 +197,16 @@ class ContractNegotiationProtocolServiceImplTest {
             verify(store).queryNegotiations(query.capture());
             assertThat(query.getValue().getFilterExpression()).contains(
                     criterion("participantContextId", "=", participantContext.getId()),
-                    criterion("correlationId", "=", "consumerPid"));
+                    criterion("correlationId", "=", "consumerPid"),
+                    criterion("type", "=", PROVIDER.name()),
+                    criterion("counterPartyId", "=", "counterPartyId"));
         }
 
         @Test
         void shouldInitiateNegotiation_whenExistingNegotiationBelongsToAnotherCounterParty() {
             var existing = contractNegotiationBuilder().id("providerPid").type(PROVIDER).state(REQUESTED.code())
                     .correlationId("consumerPid").counterPartyId("anotherCounterPartyId").build();
-            when(store.queryNegotiations(any())).thenAnswer(i -> Stream.of(existing));
+            storeContains(List.of(existing));
 
             var result = notifyInitialRequest("counterPartyId");
 
@@ -212,12 +218,39 @@ class ContractNegotiationProtocolServiceImplTest {
         void shouldInitiateNegotiation_whenExistingNegotiationIsConsumerSide() {
             var existing = contractNegotiationBuilder().id("consumerSideId").type(CONSUMER).state(REQUESTED.code())
                     .correlationId("consumerPid").counterPartyId("counterPartyId").build();
-            when(store.queryNegotiations(any())).thenAnswer(i -> Stream.of(existing));
+            storeContains(List.of(existing));
 
             var result = notifyInitialRequest("counterPartyId");
 
             assertThat(result).isSucceeded().isNotSameAs(existing);
             verify(store).save(argThat(negotiation -> negotiation.getType() == PROVIDER));
+        }
+
+        @Test
+        void shouldReturnExistingNegotiation_whenMoreThanTheDefaultQueryLimitShareTheConsumerPid() {
+            var negotiations = new ArrayList<ContractNegotiation>();
+            IntStream.range(0, 30).forEach(i -> negotiations.add(contractNegotiationBuilder().id("other-" + i).type(PROVIDER)
+                    .state(REQUESTED.code()).correlationId("consumerPid").counterPartyId("anotherCounterPartyId").build()));
+            IntStream.range(0, 30).forEach(i -> negotiations.add(contractNegotiationBuilder().id("consumer-" + i).type(CONSUMER)
+                    .state(REQUESTED.code()).correlationId("consumerPid").counterPartyId("counterPartyId").build()));
+            var existing = contractNegotiationBuilder().id("providerPid").type(PROVIDER).state(REQUESTED.code())
+                    .correlationId("consumerPid").counterPartyId("counterPartyId").build();
+            negotiations.add(existing);
+            storeContains(negotiations);
+
+            var result = notifyInitialRequest("counterPartyId");
+
+            assertThat(result).isSucceeded().isSameAs(existing);
+            verify(store, never()).save(any());
+        }
+
+        /**
+         * The store answers the queries over the given negotiations, in their order, applying the filter and the limit
+         * of the query, as the in-memory store does.
+         */
+        private void storeContains(List<ContractNegotiation> negotiations) {
+            var resolver = new ReflectionBasedQueryResolver<>(ContractNegotiation.class, CriterionOperatorRegistryImpl.ofDefaults());
+            when(store.queryNegotiations(any())).thenAnswer(i -> resolver.query(negotiations.stream(), i.getArgument(0)));
         }
 
         private ServiceResult<ContractNegotiation> notifyInitialRequest(String counterPartyIdentity) {
