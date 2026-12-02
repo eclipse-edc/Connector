@@ -6,7 +6,7 @@ apacheCommonsPool2 = "2.13.1"
 apicatalog = "0.14.0"
 awaitility = "4.2.2"
 bouncyCastle-jdk18on = "1.87"
-cel = "0.11.1"
+cel = "0.15.0"
 cloudEvents = "5.1.0"
 dataplane-sdk = "1.2.1"
 edc = "1.0.0-SNAPSHOT"
@@ -31,6 +31,7 @@ opentelemetry-instrumentation = "2.34.0"
 opentelemetry-proto = "1.11.1-alpha"
 parsson = "1.1.9"
 postgres = "42.7.15"
+protobuf = "4.36.2"
 restAssured = "6.3.0"
 rsApi = "4.0.0"
 swagger = "2.2.56"
@@ -90,6 +91,7 @@ testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupit
 testcontainers-postgres = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 testcontainers-vault = { module = "org.testcontainers:testcontainers-vault", version.ref = "testcontainers" }
 tink = { module = "com.google.crypto.tink:tink", version.ref = "tink" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 cel = { module = "dev.cel:cel", version.ref = "cel" }
 nats-client = { module = "io.nats:jnats", version.ref = "nats" }
 
