@@ -37,10 +37,11 @@ import java.util.stream.Stream;
  *     <li>{@code sets}: {@code sets.contains}, {@code sets.intersects} and {@code sets.equivalent}</li>
  * </ul>
  * The compiler and the runtime share the same {@link CelOptions}, which the runtime passes on to the {@code sets} library.
+ * Heterogeneous numeric comparisons are enabled, since the planner runtime does not allow to disable them.
  */
 public final class CelExtensionLibraries {
 
-    public static final CelOptions OPTIONS = CelOptions.current().build();
+    public static final CelOptions OPTIONS = CelOptions.current().enableHeterogeneousNumericComparisons(true).build();
 
     private static final CelStringExtensions STRINGS = CelExtensions.strings();
     private static final CelBindingsExtensions BINDINGS = CelExtensions.bindings();
