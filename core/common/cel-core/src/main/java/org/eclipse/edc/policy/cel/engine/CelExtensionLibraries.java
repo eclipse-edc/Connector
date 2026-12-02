@@ -36,7 +36,7 @@ import java.util.stream.Stream;
  *     <li>{@code bindings}: the {@code cel.bind(name, init, expr)} macro</li>
  *     <li>{@code sets}: {@code sets.contains}, {@code sets.intersects} and {@code sets.equivalent}</li>
  * </ul>
- * The compiler, the runtime and the libraries share the same {@link CelOptions}.
+ * The compiler and the runtime share the same {@link CelOptions}, which the runtime passes on to the {@code sets} library.
  */
 public final class CelExtensionLibraries {
 
@@ -44,7 +44,7 @@ public final class CelExtensionLibraries {
 
     private static final CelStringExtensions STRINGS = CelExtensions.strings();
     private static final CelBindingsExtensions BINDINGS = CelExtensions.bindings();
-    private static final CelSetsExtensions SETS = CelExtensions.sets(OPTIONS);
+    private static final CelSetsExtensions SETS = CelExtensions.sets();
 
     private static final Set<String> FUNCTION_NAMES = Stream.of(STRINGS.functions(), BINDINGS.functions(), SETS.functions())
             .flatMap(Set::stream)
