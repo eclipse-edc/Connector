@@ -101,14 +101,18 @@ public class CelExpressionEngineImpl implements CelExpressionEngine {
                 var functions = functionRegistry.seal();
                 environment = new CelEnvironment(
                         CelCompilerFactory.standardCelCompilerBuilder()
+                                .setOptions(CelExtensionLibraries.OPTIONS)
                                 .addVar("this", SimpleType.DYN)
                                 .addVar("ctx", SimpleType.DYN)
                                 .addVar("now", SimpleType.TIMESTAMP)
                                 .setStandardMacros(CelStandardMacro.STANDARD_MACROS)
                                 .setResultType(SimpleType.BOOL)
                                 .addFunctionDeclarations(CelFunctionTranslator.toDeclarations(functions))
+                                .addLibraries(CelExtensionLibraries.compilerLibraries())
                                 .build(),
                         CelRuntimeFactory.standardCelRuntimeBuilder()
+                                .setOptions(CelExtensionLibraries.OPTIONS)
+                                .addLibraries(CelExtensionLibraries.runtimeLibraries())
                                 .addFunctionBindings(CelFunctionTranslator.toBindings(functions))
                                 .build());
             }

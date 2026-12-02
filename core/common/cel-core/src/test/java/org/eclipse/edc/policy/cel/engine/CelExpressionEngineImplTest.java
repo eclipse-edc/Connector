@@ -278,6 +278,60 @@ public class CelExpressionEngineImplTest {
                 .hasMessageContaining("tooLate");
     }
 
+    @Nested
+    class ExtensionLibraries {
+
+        @ParameterizedTest
+        @ArgumentsSource(StringsExpressions.class)
+        void strings(String expression, Object rightOperand) {
+            var result = registry.test(expression, "leftOperand", Operator.EQ, rightOperand, createParams("did:web:connector.example.com"));
+
+            assertThat(result).isSucceeded().isEqualTo(true);
+        }
+
+        @Test
+        void bindings() {
+            var expression = """
+                    cel.bind(subjects, ctx.agent.claims.vc[0].credentialSubject,
+                        subjects.exists(s, s.membershipType == 'gold') && subjects.size() == 1)
+                    """;
+
+            var result = registry.test(expression, "leftOperand", Operator.EQ, "null", createParams("agent-123"));
+
+            assertThat(result).isSucceeded().isEqualTo(true);
+        }
+
+        @ParameterizedTest
+        @ArgumentsSource(SetsExpressions.class)
+        void sets(String expression, boolean expected) {
+            var result = registry.test(expression, "leftOperand", Operator.IS_ANY_OF, List.of("gold", "silver"), createParams("agent-123"));
+
+            assertThat(result).isSucceeded().isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @ArgumentsSource(CombinedExpressionInputs.class)
+        void combined(Operator operator, String rightOperand, boolean expected) {
+            var expression = """
+                    cel.bind(roles, ctx.agent.claims.vc[0].credentialSubject.map(s, s.membershipType),
+                      cel.bind(wanted, this.rightOperand.split(',').map(r, r.trim()),
+                        this.odrlOperator == 'isAllOf' ? sets.contains(roles, wanted) : sets.intersects(roles, wanted)))
+                    """;
+
+            var result = registry.test(expression, "leftOperand", operator, rightOperand, createParams("agent-123"));
+
+            assertThat(result).isSucceeded().isEqualTo(expected);
+        }
+
+        @Test
+        void registerFunction_whenNameReservedByExtensionLibrary_throws() {
+            assertThatThrownBy(() -> functionRegistry.registerFunction(new CelFunction("split", "test_split", true,
+                    CelValueType.LIST, List.of(CelValueType.LIST, CelValueType.STRING), args -> List.of())))
+                    .isInstanceOf(EdcException.class)
+                    .hasMessageContaining("split");
+        }
+    }
+
     @Test
     void validate_whenCustomFunctionNotRegistered_fails() {
         var result = registry.validate("ctx.agent.claims.vc.notRegistered('x')");
@@ -525,6 +579,43 @@ public class CelExpressionEngineImplTest {
             return Stream.of(
                     arguments("2022-01-01T00:00:00Z", true),
                     arguments("2024-01-01T00:00:00Z", false)
+            );
+        }
+    }
+
+    private static class StringsExpressions implements ArgumentsProvider {
+        @Override
+        public Stream<? extends Arguments> provideArguments(ExtensionContext context) {
+            return Stream.of(
+                    arguments("this.rightOperand.split(',').exists(l, l.trim() == ctx.agent.claims.vc[0].credentialSubject[0].membershipType)", "silver, gold"),
+                    arguments("this.rightOperand.lowerAscii() == ctx.agent.claims.vc[0].credentialSubject[0].membershipType", "GOLD"),
+                    arguments("ctx.agent.id.split(':')[2].endsWith('.example.com')", "null"),
+                    arguments("['a', 'b'].join('-') == this.rightOperand.replace('+', '-')", "a+b")
+            );
+        }
+    }
+
+    private static class SetsExpressions implements ArgumentsProvider {
+        @Override
+        public Stream<? extends Arguments> provideArguments(ExtensionContext context) {
+            return Stream.of(
+                    arguments("sets.intersects(['gold', 'bronze'], this.rightOperand)", true),
+                    arguments("sets.intersects(['bronze'], this.rightOperand)", false),
+                    arguments("sets.contains(['gold', 'silver', 'bronze'], this.rightOperand)", true),
+                    arguments("sets.contains(['gold'], this.rightOperand)", false),
+                    arguments("sets.equivalent(['silver', 'gold'], this.rightOperand)", true)
+            );
+        }
+    }
+
+    private static class CombinedExpressionInputs implements ArgumentsProvider {
+        @Override
+        public Stream<? extends Arguments> provideArguments(ExtensionContext context) {
+            return Stream.of(
+                    arguments(Operator.IS_ANY_OF, "gold, silver", true),
+                    arguments(Operator.IS_ANY_OF, "bronze, silver", false),
+                    arguments(Operator.IS_ALL_OF, "gold", true),
+                    arguments(Operator.IS_ALL_OF, "gold, silver", false)
             );
         }
     }
