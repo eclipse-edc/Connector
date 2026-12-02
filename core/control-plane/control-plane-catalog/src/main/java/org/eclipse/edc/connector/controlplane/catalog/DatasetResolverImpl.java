@@ -41,9 +41,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toSet;
@@ -88,9 +90,10 @@ public class DatasetResolverImpl implements DatasetResolver {
         }
 
         var matcher = new ContractDefinitionMatcher(contractDefinitions, criterionOperatorRegistry);
+        var contractPolicies = new ContractPolicies(resolved.policies());
         // the datasets are only built for the requested page: the offers are enough to know which assets are part of it
         return assetsByAscendingId(participantContext.getId(), querySpec.getFilterExpression())
-                .map(asset -> new AssetOffers(asset, offers(matcher.matching(asset), resolved.policies())))
+                .map(asset -> new AssetOffers(asset, offers(matcher.matching(asset), contractPolicies)))
                 .filter(AssetOffers::hasOffers)
                 .skip(querySpec.getOffset())
                 .limit(querySpec.getLimit())
@@ -106,9 +109,10 @@ public class DatasetResolverImpl implements DatasetResolver {
         }
 
         var matcher = new ContractDefinitionMatcher(contractDefinitions, criterionOperatorRegistry);
+        var contractPolicies = new ContractPolicies(resolved.policies());
         return Optional.of(id)
                 .map(assetId -> assetIndex.findById(participantContext.getId(), assetId))
-                .map(asset -> new AssetOffers(asset, offers(matcher.matching(asset), resolved.policies())))
+                .map(asset -> new AssetOffers(asset, offers(matcher.matching(asset), contractPolicies)))
                 .filter(AssetOffers::hasOffers)
                 .map(assetOffers -> toDataset(assetOffers, protocol))
                 .orElse(null);
@@ -177,20 +181,48 @@ public class DatasetResolverImpl implements DatasetResolver {
                         .build());
     }
 
-    private List<Offer> offers(List<ContractDefinition> contractDefinitions, Map<String, Policy> policies) {
+    private List<Offer> offers(List<ContractDefinition> contractDefinitions, ContractPolicies contractPolicies) {
         var offers = new ArrayList<Offer>();
         for (var contractDefinition : contractDefinitions) {
-            var policy = policies.computeIfAbsent(contractDefinition.getContractPolicyId(), policyId ->
-                    Optional.ofNullable(policyDefinitionStore.findById(contractDefinition.getParticipantContextId(), policyId))
-                            .map(PolicyDefinition::getPolicy)
-                            .orElse(null)
-            );
-
+            var policy = contractPolicies.of(contractDefinition);
             if (policy != null) {
                 offers.add(new Offer(contractDefinition, policy));
             }
         }
         return offers;
+    }
+
+    /**
+     * The contract policies of one request: the ones already loaded with the access policies, and the others as they are
+     * looked up in the store. A policy that is not in the store is remembered as missing, so that it is looked up at most
+     * once per request and not again for every asset its definitions select.
+     */
+    private class ContractPolicies {
+        private final Map<String, Policy> policies;
+        private final Set<String> missing = new HashSet<>();
+
+        ContractPolicies(Map<String, Policy> policies) {
+            this.policies = policies;
+        }
+
+        @Nullable
+        Policy of(ContractDefinition contractDefinition) {
+            var policyId = contractDefinition.getContractPolicyId();
+            var policy = policies.get(policyId);
+            if (policy != null || missing.contains(policyId)) {
+                return policy;
+            }
+
+            policy = Optional.ofNullable(policyDefinitionStore.findById(contractDefinition.getParticipantContextId(), policyId))
+                    .map(PolicyDefinition::getPolicy)
+                    .orElse(null);
+            if (policy == null) {
+                missing.add(policyId);
+            } else {
+                policies.put(policyId, policy);
+            }
+            return policy;
+        }
     }
 
     private Dataset toDataset(AssetOffers assetOffers, String protocol) {
