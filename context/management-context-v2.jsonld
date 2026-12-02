@@ -142,7 +142,7 @@
       }
     },
     "CatalogRequest": {
-      "@id": "edc:DatasetRequest",
+      "@id": "edc:CatalogRequest",
       "@context": {
         "counterPartyAddress": "edc:counterPartyAddress",
         "counterPartyId": "edc:counterPartyId",
