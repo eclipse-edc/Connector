@@ -110,7 +110,7 @@ public class CelExpressionEngineImpl implements CelExpressionEngine {
                                 .addFunctionDeclarations(CelFunctionTranslator.toDeclarations(functions))
                                 .addLibraries(CelExtensionLibraries.compilerLibraries())
                                 .build(),
-                        CelRuntimeFactory.standardCelRuntimeBuilder()
+                        CelRuntimeFactory.plannerRuntimeBuilder()
                                 .setOptions(CelExtensionLibraries.OPTIONS)
                                 .addLibraries(CelExtensionLibraries.runtimeLibraries())
                                 .addFunctionBindings(CelFunctionTranslator.toBindings(functions))

@@ -53,10 +53,18 @@ public class CelFunctionTranslator {
     }
 
     /**
-     * Builds the runtime bindings, one per overload.
+     * Builds the runtime bindings, one per overload. The overloads sharing a function name are bound together, so
+     * that the runtime can pick one by the arguments' runtime types when the checker could not narrow the call down
+     * to a single overload (e.g. a receiver of type {@code dyn}).
      */
     public static List<CelFunctionBinding> toBindings(List<CelFunction> functions) {
-        return functions.stream().map(CelFunctionTranslator::toBinding).toList();
+        var byName = functions.stream()
+                .collect(Collectors.groupingBy(CelFunction::name, LinkedHashMap::new, Collectors.toList()));
+
+        return byName.entrySet().stream()
+                .flatMap(entry -> CelFunctionBinding.fromOverloads(entry.getKey(),
+                        entry.getValue().stream().map(CelFunctionTranslator::toBinding).toList()).stream())
+                .toList();
     }
 
     private static CelOverloadDecl toOverload(CelFunction function) {
@@ -68,10 +76,22 @@ public class CelFunctionTranslator {
                 : CelOverloadDecl.newGlobalOverload(function.overloadId(), resultType, parameterTypes);
     }
 
+    /**
+     * Unary and binary overloads must be bound through the typed factories: for one and two arguments, the planner's
+     * dynamic dispatch fails with a ClassCastException on overloads built by the generic factory (cel-java 0.15.0).
+     */
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     private static CelFunctionBinding toBinding(CelFunction function) {
         var argClasses = function.argumentTypes().stream().map(CelFunctionTranslator::toRuntimeClass).toList();
-        return CelFunctionBinding.from(function.overloadId(), argClasses,
-                args -> function.implementation().apply(Arrays.asList(args)));
+        var implementation = function.implementation();
+        return switch (argClasses.size()) {
+            case 1 -> CelFunctionBinding.from(function.overloadId(), (Class) argClasses.get(0),
+                    arg -> implementation.apply(Arrays.asList(arg)));
+            case 2 -> CelFunctionBinding.from(function.overloadId(), (Class) argClasses.get(0), (Class) argClasses.get(1),
+                    (arg1, arg2) -> implementation.apply(Arrays.asList(arg1, arg2)));
+            default -> CelFunctionBinding.from(function.overloadId(), argClasses,
+                    args -> implementation.apply(Arrays.asList(args)));
+        };
     }
 
     private static CelType toCelType(CelValueType type) {

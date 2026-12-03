@@ -16,6 +16,7 @@ package org.eclipse.edc.policy.cel.function;
 
 import dev.cel.common.CelFunctionDecl;
 import dev.cel.common.CelOverloadDecl;
+import dev.cel.runtime.CelFunctionBinding;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -55,18 +56,25 @@ class CelFunctionTranslatorTest {
                         .matches(overload -> !overload.isInstanceFunction()));
     }
 
+    /**
+     * Every function also gets a binding named after it, which dispatches on the arguments'
+     * runtime types when the checker could not resolve the call to a single overload.
+     */
     @Test
-    void toBindings_emitsOneBindingPerOverload() {
+    void toBindings_emitsOneBindingPerOverloadAndOneDispatchBindingPerFunction() {
         var functions = List.of(
                 function("hasClaim", "has_claim_1", CelValueType.BOOL, List.of(CelValueType.LIST, CelValueType.STRING)),
-                function("hasClaim", "has_claim_2", CelValueType.BOOL, List.of(CelValueType.LIST, CelValueType.STRING, CelValueType.DYN)));
+                function("hasClaim", "has_claim_2", CelValueType.BOOL, List.of(CelValueType.LIST, CelValueType.STRING, CelValueType.DYN)),
+                function("withType", "with_type", CelValueType.LIST, List.of(CelValueType.LIST, CelValueType.STRING)));
 
         var bindings = CelFunctionTranslator.toBindings(functions);
 
-        assertThat(bindings).hasSize(2).extracting(binding -> binding.getOverloadId())
-                .containsExactly("has_claim_1", "has_claim_2");
-        assertThat(bindings.get(0).getArgTypes()).containsExactly(List.class, String.class);
-        assertThat(bindings.get(1).getArgTypes()).containsExactly(List.class, String.class, Object.class);
+        assertThat(bindings).extracting(CelFunctionBinding::getOverloadId)
+                .containsExactlyInAnyOrder("has_claim_1", "has_claim_2", "hasClaim", "with_type", "withType");
+        assertThat(bindings).filteredOn(binding -> binding.getOverloadId().equals("has_claim_1")).singleElement()
+                .satisfies(binding -> assertThat(binding.getArgTypes()).containsExactly(List.class, String.class));
+        assertThat(bindings).filteredOn(binding -> binding.getOverloadId().equals("has_claim_2")).singleElement()
+                .satisfies(binding -> assertThat(binding.getArgTypes()).containsExactly(List.class, String.class, Object.class));
     }
 
     @Test
