@@ -172,7 +172,7 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
             return ServiceResult.badRequest(format("Cannot process %s because %s", message.getClass().getSimpleName(), "agreement not found or not valid"));
         }
 
-        var existingTransferProcess = findForCorrelationId(participantContext, message.getConsumerPid());
+        var existingTransferProcess = findRequestedBy(participantContext, message.getConsumerPid(), agreement);
         if (existingTransferProcess != null) {
             return ServiceResult.success(existingTransferProcess);
         }
@@ -373,9 +373,17 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
         return ServiceResult.from(leaseResult);
     }
 
-    private @Nullable TransferProcess findForCorrelationId(ParticipantContext participantContext, String correlationId) {
+    /**
+     * The provider transfer process created by an earlier request with the given consumerPid for the same agreement.
+     * The consumerPid is chosen by the consumer, so the agreement must match too: it has been validated for the
+     * requesting counter-party.
+     */
+    private @Nullable TransferProcess findRequestedBy(ParticipantContext participantContext, String consumerPid, ContractAgreement agreement) {
         var query = queryByParticipantContextId(participantContext.getId())
-                .filter(Criterion.criterion("correlationId", "=", correlationId))
+                .filter(Criterion.criterion("correlationId", "=", consumerPid))
+                .filter(Criterion.criterion("type", "=", PROVIDER.name()))
+                .filter(Criterion.criterion("contractId", "=", agreement.getId()))
+                .limit(1)
                 .build();
         try (var stream = transferProcessStore.findAll(query)) {
             return stream.findFirst().orElse(null);

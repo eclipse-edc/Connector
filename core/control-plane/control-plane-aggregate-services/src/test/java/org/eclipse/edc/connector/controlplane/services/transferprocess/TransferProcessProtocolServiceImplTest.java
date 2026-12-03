@@ -41,11 +41,13 @@ import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
 import org.eclipse.edc.participant.spi.ParticipantAgent;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
+import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.result.ServiceFailure;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.spi.result.StoreResult;
+import org.eclipse.edc.store.ReflectionBasedQueryResolver;
 import org.eclipse.edc.transaction.spi.NoopTransactionContext;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +61,7 @@ import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -84,6 +87,7 @@ import static org.eclipse.edc.connector.controlplane.transfer.spi.types.Transfer
 import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates.TERMINATING_REQUESTED;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.eclipse.edc.participantcontext.spi.types.ParticipantResource.filterByParticipantContextId;
+import static org.eclipse.edc.spi.query.Criterion.criterion;
 import static org.eclipse.edc.spi.result.ServiceFailure.Reason.BAD_REQUEST;
 import static org.eclipse.edc.spi.result.ServiceFailure.Reason.NOT_FOUND;
 import static org.eclipse.edc.spi.result.ServiceFailure.Reason.UNAVAILABLE;
@@ -508,9 +512,10 @@ class TransferProcessProtocolServiceImplTest {
 
             when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenReturn(ServiceResult.success(participantAgent));
             when(validationService.validateRequest(any(), isA(ContractAgreement.class))).thenReturn(Result.success());
-            when(negotiationStore.queryAgreements(any())).thenReturn(Stream.of(contractAgreement()));
+            when(negotiationStore.queryAgreements(any())).thenReturn(Stream.of(agreementOfTheRequest()));
             when(validationService.validateAgreement(any(ParticipantAgent.class), any())).thenReturn(Result.success(null));
-            when(store.findAll(any())).thenAnswer(i -> Stream.of(transferProcess(REQUESTED, "transferProcessId")));
+            storeContains(List.of(transferProcessBuilder().id("transferProcessId").type(PROVIDER).state(REQUESTED.code())
+                    .correlationId("consumerPid").contractId("agreementRowId").build()));
             when(dataFlowController.transferTypesFor(anyString(), anyString())).thenReturn(Set.of("transferType"));
 
             var result = service.notifyRequested(participantContext, message, tokenRepresentation);
@@ -518,8 +523,33 @@ class TransferProcessProtocolServiceImplTest {
             assertThat(result).isSucceeded().extracting(TransferProcess::getId).isEqualTo("transferProcessId");
             verify(store, never()).save(any());
             verifyNoInteractions(listener);
-            verify(store).findAll(argThat(query -> query.getFilterExpression().contains(filterByParticipantContextId("participantContextId")) &&
-                    query.getFilterExpression().stream().anyMatch(it -> it.getOperandLeft().equals("correlationId"))));
+            verify(store).findAll(argThat(query -> query.getFilterExpression().containsAll(List.of(
+                    filterByParticipantContextId("participantContextId"),
+                    criterion("correlationId", "=", "consumerPid"),
+                    criterion("type", "=", PROVIDER.name()),
+                    criterion("contractId", "=", "agreementRowId")))));
+        }
+
+        @Test
+        void shouldInitiateTransfer_whenExistingTransferProcessHasTheConsumerPidForAnotherAgreement() {
+            var existing = transferProcessBuilder().id("transferProcessId").type(PROVIDER).state(REQUESTED.code())
+                    .correlationId("consumerPid").contractId("anotherAgreementRowId").build();
+
+            var result = requestTransferWithStored(List.of(existing));
+
+            assertThat(result).isSucceeded().extracting(TransferProcess::getId).isEqualTo("newTransferProcessId");
+            verify(store).save(argThat(it -> it.getId().equals("newTransferProcessId")));
+        }
+
+        @Test
+        void shouldInitiateTransfer_whenExistingTransferProcessWithTheConsumerPidIsConsumerSide() {
+            var existing = transferProcessBuilder().id("transferProcessId").type(CONSUMER).state(REQUESTED.code())
+                    .correlationId("consumerPid").contractId("agreementRowId").build();
+
+            var result = requestTransferWithStored(List.of(existing));
+
+            assertThat(result).isSucceeded().extracting(TransferProcess::getId).isEqualTo("newTransferProcessId");
+            verify(store).save(argThat(it -> it.getId().equals("newTransferProcessId")));
         }
 
         @Test
@@ -627,6 +657,43 @@ class TransferProcessProtocolServiceImplTest {
 
             assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(BAD_REQUEST);
             verifyNoInteractions(listener, store);
+        }
+
+        private ServiceResult<TransferProcess> requestTransferWithStored(List<TransferProcess> stored) {
+            var message = TransferRequestMessage.Builder.newInstance()
+                    .consumerPid("consumerPid")
+                    .protocol("protocol")
+                    .callbackAddress("http://any")
+                    .contractId("agreementId")
+                    .transferType("transferType")
+                    .build();
+            var tokenRepresentation = tokenRepresentation();
+            when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenReturn(ServiceResult.success(participantAgent()));
+            when(validationService.validateRequest(any(), isA(ContractAgreement.class))).thenReturn(Result.success());
+            when(negotiationStore.queryAgreements(any())).thenReturn(Stream.of(agreementOfTheRequest()));
+            when(validationService.validateAgreement(any(ParticipantAgent.class), any())).thenReturn(Result.success(null));
+            storeContains(stored);
+            when(dataFlowController.transferTypesFor(anyString(), anyString())).thenReturn(Set.of("transferType"));
+            when(transferProcessProviderFactory.create(any(), any(), any(), any())).thenAnswer(i -> ServiceResult.success(transferProcessBuilder().id("newTransferProcessId").build()));
+
+            return service.notifyRequested(participantContext, message, tokenRepresentation);
+        }
+
+        /**
+         * The store answers the queries over the given transfer processes, in their order, applying the filter and the
+         * limit of the query, as the in-memory store does.
+         */
+        private void storeContains(List<TransferProcess> transferProcesses) {
+            var resolver = new ReflectionBasedQueryResolver<>(TransferProcess.class, CriterionOperatorRegistryImpl.ofDefaults());
+            when(store.findAll(any())).thenAnswer(i -> resolver.query(transferProcesses.stream(), i.getArgument(0)));
+        }
+
+        /**
+         * The agreement of the request: its internal id, stored as contractId by the provider transfer processes,
+         * differs from the agreement id that the message carries, as in a real negotiation.
+         */
+        private ContractAgreement agreementOfTheRequest() {
+            return contractAgreementBuilder().id("agreementRowId").agreementId("agreementId").build();
         }
     }
 
