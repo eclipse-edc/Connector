@@ -256,6 +256,46 @@ class DidPublicKeyResolverImplTest {
     }
 
     @Test
+    void resolve_keyIdNull_secondVerificationMethodOfUnsupportedType() {
+        var unsupported = VerificationMethod.Builder.newInstance().id("#my-key2").type("SomeOtherKeyType2030").controller("")
+                .publicKeyJwk(Map.of("kty", "EC"))
+                .build();
+        var didDocument = createDidDocumentBuilder(KEYID).build();
+        didDocument.getVerificationMethod().add(unsupported);
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        var result = resolver.resolveKey(DID_URL);
+
+        assertThat(result).isFailed().detail().contains("The key ID ('kid') is mandatory if DID contains >1 verification methods.");
+    }
+
+    @Test
+    void resolve_keyIdGiven_secondVerificationMethodOfUnsupportedType() {
+        var unsupported = VerificationMethod.Builder.newInstance().id("#my-key2").type("SomeOtherKeyType2030").controller("")
+                .publicKeyJwk(Map.of("kty", "EC"))
+                .build();
+        var didDocument = createDidDocumentBuilder(KEYID).build();
+        didDocument.getVerificationMethod().add(unsupported);
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        assertThat(resolver.resolveKey(DID_URL + "#" + KEYID)).isSucceeded();
+    }
+
+    @Test
+    void resolveWithRelationship_keyIdNull_secondVerificationMethodOfUnsupportedType() {
+        var unsupported = VerificationMethod.Builder.newInstance().id("#my-key2").type("SomeOtherKeyType2030").controller("")
+                .publicKeyJwk(Map.of("kty", "EC"))
+                .build();
+        var didDocument = addRelationship(createDidDocumentBuilder(KEYID), AUTHENTICATION, DID_URL + "#" + KEYID).build();
+        didDocument.getVerificationMethod().add(unsupported);
+        when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
+
+        var result = resolver.resolveKey(DID_URL, AUTHENTICATION);
+
+        assertThat(result).isFailed().detail().contains("The key ID ('kid') is mandatory if DID contains >1 verification methods.");
+    }
+
+    @Test
     void resolve_keyIdIsNull_onlyOneVerificationMethod() {
         var didDocument = createDidDocument();
         when(resolverRegistry.resolve(DID_URL)).thenReturn(Result.success(didDocument));
