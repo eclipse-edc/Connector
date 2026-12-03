@@ -92,6 +92,12 @@ public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implemen
             return Result.failure(format("DID document with id %s does not contain any supported Verification Method", didDocument.getId()));
         }
 
+        // without a key ID the DID itself must identify the key, which it does only if the DID document contains a single
+        // verification method, of whatever type
+        if (keyId == null && didDocument.getVerificationMethod().size() > 1) {
+            return Result.failure("The key ID ('kid') is mandatory if DID contains >1 verification methods.");
+        }
+
         // if there are more than 1 verification methods with the same ID
         if (verificationMethods.stream().map(vm -> absoluteId(didUrl, vm.getId())).distinct().count() != verificationMethods.size()) {
             return Result.failure("Every verification method must have a unique ID");
@@ -117,9 +123,8 @@ public class DidPublicKeyResolverImpl extends AbstractPublicKeyResolver implemen
     }
 
     private Result<VerificationMethod> selectVerificationMethod(List<VerificationMethod> verificationMethods, String verificationMethodUrl, @Nullable String keyId) {
-        if (keyId == null) { // only valid if exactly 1 verification method
-            return verificationMethods.size() == 1 ? Result.success(verificationMethods.get(0)) :
-                    Result.failure("The key ID ('kid') is mandatory if DID contains >1 verification methods.");
+        if (keyId == null) {
+            return Result.success(verificationMethods.get(0));
         }
         // look up VerificationMethods by key ID or didUrl + key ID
         return verificationMethods.stream().filter(vm -> vm.getId().equals(keyId) || vm.getId().equals(verificationMethodUrl))
