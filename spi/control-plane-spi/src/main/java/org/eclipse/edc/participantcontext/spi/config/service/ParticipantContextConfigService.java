@@ -56,6 +56,15 @@ public interface ParticipantContextConfigService {
     ServiceResult<ParticipantContextConfiguration> get(String participantContextId);
 
     /**
+     * Deletes the configuration of a given participant context. Unlike writes, the deletion does not require the
+     * participant context to exist, so that the configuration of a participant context that was deleted can be removed.
+     *
+     * @param participantContextId the participant context identifier
+     * @return a ServiceResult indicating success, or an error if there is no configuration for the participant context
+     */
+    ServiceResult<Void> delete(String participantContextId);
+
+    /**
      * Validates the stored configuration of a participant context against the registered
      * {@link org.eclipse.edc.participantcontext.spi.config.validation.ParticipantConfigEntry}s, reporting e.g. the
      * required keys that are missing. Writes are validated as well, but a stored configuration can still become

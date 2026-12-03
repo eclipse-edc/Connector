@@ -27,6 +27,7 @@ import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
@@ -79,8 +80,8 @@ public class ContractAgreementApiV5EndToEndTest {
         }
 
         @AfterEach
-        void teardown(ParticipantContextService participantContextService, ContractNegotiationStore store) {
-            participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
+        void teardown(ContractNegotiationStore store, ParticipantContextStore participantContextStore) {
+            participantContextStore.deleteById(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             store.queryNegotiations(QuerySpec.none()).forEach(cn -> store.deleteById(cn.getId()));

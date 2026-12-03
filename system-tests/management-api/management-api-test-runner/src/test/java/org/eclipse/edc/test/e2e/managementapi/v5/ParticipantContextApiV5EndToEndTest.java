@@ -16,11 +16,17 @@ package org.eclipse.edc.test.e2e.managementapi.v5;
 
 import org.eclipse.edc.api.authentication.OauthServer;
 import org.eclipse.edc.api.authentication.OauthServerEndToEndExtension;
+import org.eclipse.edc.connector.controlplane.asset.spi.domain.Asset;
+import org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIndex;
+import org.eclipse.edc.controlplane.DataAddress;
 import org.eclipse.edc.junit.annotations.EndToEndTest;
 import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
+import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
+import org.eclipse.edc.participantcontext.spi.config.store.ParticipantContextConfigStore;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
 import org.eclipse.edc.test.e2e.managementapi.Runtimes;
@@ -40,12 +46,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.CONTEXT;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.ID;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
+import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.eclipse.edc.participantcontext.spi.types.ParticipantContextState.ACTIVATED;
+import static org.eclipse.edc.participantcontext.spi.types.ParticipantContextState.CREATED;
 import static org.eclipse.edc.participantcontext.spi.types.ParticipantContextState.DEACTIVATED;
 import static org.eclipse.edc.test.e2e.managementapi.v5.TestFunction.createParticipant;
 import static org.eclipse.edc.test.e2e.managementapi.v5.TestFunction.jsonLdContext;
 import static org.eclipse.edc.test.e2e.managementapi.v5.TestFunction.participantContext;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 
 public class ParticipantContextApiV5EndToEndTest {
 
@@ -54,9 +64,9 @@ public class ParticipantContextApiV5EndToEndTest {
 
 
         @AfterEach
-        void tearDown(ParticipantContextService pcService) {
+        void tearDown(ParticipantContextService pcService, ParticipantContextStore participantContextStore) {
             pcService.search(QuerySpec.none()).getContent()
-                    .forEach(pc -> pcService.deleteParticipantContext(pc.getId()).getContent());
+                    .forEach(pc -> participantContextStore.deleteById(pc.getId()).getContent());
 
         }
 
@@ -329,6 +339,121 @@ public class ParticipantContextApiV5EndToEndTest {
                     .post("/v5/participants/unknown/deactivate")
                     .then()
                     .statusCode(404);
+        }
+
+        @Test
+        void delete_shouldDelete_whenActivated(ManagementEndToEndV5TestContext context, OauthServer authServer, ParticipantContextService service) {
+            var participantContextId = "test-user";
+            createParticipant(service, participantContextId);
+
+            context.baseRequest(authServer.createAdminToken())
+                    .delete("/v5/participants/" + participantContextId)
+                    .then()
+                    .statusCode(204);
+
+            assertThat(service.getParticipantContext(participantContextId)).isFailed();
+        }
+
+        @Test
+        void delete_shouldFail_untilTheDataIsDeleted(ManagementEndToEndV5TestContext context, OauthServer authServer, ParticipantContextService service,
+                                                     ParticipantContextConfigStore configStore, AssetIndex assetIndex) {
+            var participantContextId = "test-user";
+            createParticipant(service, participantContextId);
+            configStore.save(ParticipantContextConfiguration.Builder.newInstance()
+                    .participantContextId(participantContextId)
+                    .entries(Map.of("key", "value"))
+                    .build());
+            assetIndex.create(Asset.Builder.newInstance()
+                    .id("test-asset")
+                    .dataAddress(DataAddress.Builder.newInstance().type("test").build())
+                    .participantContextId(participantContextId)
+                    .build());
+
+            context.baseRequest(authServer.createAdminToken())
+                    .delete("/v5/participants/" + participantContextId)
+                    .then()
+                    .statusCode(409)
+                    .body("[0].message", containsString("config, assets"));
+
+            context.baseRequest(authServer.createAdminToken())
+                    .delete("/v5/participants/" + participantContextId + "/config")
+                    .then()
+                    .statusCode(204);
+            assertThat(configStore.get(participantContextId)).isNull();
+
+            context.baseRequest(authServer.createAdminToken())
+                    .delete("/v5/participants/" + participantContextId)
+                    .then()
+                    .statusCode(409)
+                    .body("[0].message", containsString("assets"))
+                    .body("[0].message", not(containsString("config")));
+
+            assetIndex.deleteById(participantContextId, "test-asset");
+
+            context.baseRequest(authServer.createAdminToken())
+                    .delete("/v5/participants/" + participantContextId)
+                    .then()
+                    .statusCode(204);
+
+            context.baseRequest(authServer.createAdminToken())
+                    .get("/v5/participants/" + participantContextId)
+                    .then()
+                    .statusCode(404);
+        }
+
+        @Test
+        void delete_shouldDelete_whenCreated(ManagementEndToEndV5TestContext context, OauthServer authServer, ParticipantContextService service) {
+            var participantContextId = "test-user";
+            service.createParticipantContext(participantContext(participantContextId).toBuilder().state(CREATED).build())
+                    .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
+
+            context.baseRequest(authServer.createAdminToken())
+                    .delete("/v5/participants/" + participantContextId)
+                    .then()
+                    .statusCode(204);
+
+            assertThat(service.getParticipantContext(participantContextId)).isFailed();
+        }
+
+        @Test
+        void deleteConfig_shouldDelete_whenTheParticipantContextIsDeleted(ManagementEndToEndV5TestContext context, OauthServer authServer,
+                                                                           ParticipantContextConfigStore configStore) {
+            var participantContextId = "deleted-user";
+            configStore.save(ParticipantContextConfiguration.Builder.newInstance()
+                    .participantContextId(participantContextId)
+                    .entries(Map.of("key", "value"))
+                    .build());
+
+            context.baseRequest(authServer.createAdminToken())
+                    .delete("/v5/participants/" + participantContextId + "/config")
+                    .then()
+                    .statusCode(204);
+
+            assertThat(configStore.get(participantContextId)).isNull();
+
+            context.baseRequest(authServer.createAdminToken())
+                    .delete("/v5/participants/" + participantContextId + "/config")
+                    .then()
+                    .statusCode(404);
+        }
+
+        @Test
+        void deleteConfig_notAuthorized(ManagementEndToEndV5TestContext context, OauthServer authServer, ParticipantContextService service,
+                                        ParticipantContextConfigStore configStore) {
+            var participantContextId = "test-user";
+            createParticipant(service, participantContextId);
+            configStore.save(ParticipantContextConfiguration.Builder.newInstance()
+                    .participantContextId(participantContextId)
+                    .entries(Map.of("key", "value"))
+                    .build());
+
+            context.baseRequest(authServer.createToken(participantContextId))
+                    .delete("/v5/participants/" + participantContextId + "/config")
+                    .then()
+                    .statusCode(403);
+
+            assertThat(configStore.get(participantContextId)).isNotNull();
+            configStore.delete(participantContextId);
         }
 
         @Test

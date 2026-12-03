@@ -16,6 +16,7 @@ package org.eclipse.edc.participantcontext.config.defaults.store;
 
 import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
 import org.eclipse.edc.participantcontext.spi.config.store.ParticipantContextConfigStore;
+import org.eclipse.edc.spi.result.StoreResult;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -40,6 +41,14 @@ public class InMemoryParticipantContextConfigStore implements ParticipantContext
     public @Nullable ParticipantContextConfiguration get(String participantContextId) {
         var config = store.get(participantContextId);
         return config == null ? null : copy(config);
+    }
+
+    @Override
+    public StoreResult<Void> delete(String participantContextId) {
+        if (store.remove(participantContextId) == null) {
+            return StoreResult.notFound(NOT_FOUND_TEMPLATE.formatted(participantContextId));
+        }
+        return StoreResult.success();
     }
 
     /**

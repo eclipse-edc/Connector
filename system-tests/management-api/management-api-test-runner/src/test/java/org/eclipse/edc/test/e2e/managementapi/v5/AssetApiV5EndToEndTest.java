@@ -31,6 +31,7 @@ import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
@@ -95,8 +96,8 @@ public class AssetApiV5EndToEndTest {
         }
 
         @AfterEach
-        void teardown(ParticipantContextService participantContextService, ContractNegotiationStore negotiationStore) {
-            participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
+        void teardown(ContractNegotiationStore negotiationStore, ParticipantContextStore participantContextStore) {
+            participantContextStore.deleteById(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             negotiationStore.queryNegotiations(QuerySpec.none()).forEach(cn -> negotiationStore.deleteById(cn.getId()));
@@ -962,7 +963,8 @@ public class AssetApiV5EndToEndTest {
         void deleteAsset_whenProviderAgreementBelongsToAnotherParticipantContext(ManagementEndToEndV5TestContext context,
                                                                                  AssetIndex assetIndex,
                                                                                  ContractNegotiationStore negotiationStore,
-                                                                                 ParticipantContextService participantContextService) {
+                                                                                 ParticipantContextService participantContextService,
+                                                                                 ParticipantContextStore participantContextStore) {
             var otherParticipantId = UUID.randomUUID().toString();
             createParticipant(participantContextService, otherParticipantId);
             var asset = createAsset().build();
@@ -977,7 +979,7 @@ public class AssetApiV5EndToEndTest {
 
             assertThat(assetIndex.findById(PARTICIPANT_CONTEXT_ID, asset.getId())).isNull();
 
-            participantContextService.deleteParticipantContext(otherParticipantId);
+            participantContextStore.deleteById(otherParticipantId);
         }
 
         @Test

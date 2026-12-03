@@ -143,6 +143,12 @@ public class ParticipantContextConfigServiceImpl implements ParticipantContextCo
     }
 
     @Override
+    public ServiceResult<Void> delete(String participantContextId) {
+        // the participant context is not looked up: the configuration of a deleted participant context can be removed too
+        return transactionContext.execute(() -> ServiceResult.from(configStore.delete(participantContextId)));
+    }
+
+    @Override
     public ServiceResult<ParticipantContextConfigValidation> validate(String participantContextId) {
         return get(participantContextId)
                 .map(config -> Optional.ofNullable(validatorRegistry.validate(ParticipantConfigView.of(config)).getFailure())

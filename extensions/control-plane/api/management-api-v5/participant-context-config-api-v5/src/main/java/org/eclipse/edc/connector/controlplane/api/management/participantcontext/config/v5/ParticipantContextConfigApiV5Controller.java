@@ -17,6 +17,7 @@ package org.eclipse.edc.connector.controlplane.api.management.participantcontext
 
 import jakarta.json.JsonObject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.PUT;
@@ -107,5 +108,13 @@ public class ParticipantContextConfigApiV5Controller implements ParticipantConte
 
         return transformerRegistry.transform(validation, JsonObject.class)
                 .orElseThrow(f -> new EdcException("Error creating response body: " + f.getFailureDetail()));
+    }
+
+    @DELETE
+    @RequiredScope("management-api:admin")
+    @Override
+    public void deleteConfigV5(@PathParam("participantContextId") String participantContextId) {
+        configService.delete(participantContextId)
+                .orElseThrow(exceptionMapper(ParticipantContextConfiguration.class, participantContextId));
     }
 }

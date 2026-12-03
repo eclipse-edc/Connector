@@ -41,6 +41,7 @@ import org.eclipse.edc.connector.controlplane.services.contractdefinition.Contra
 import org.eclipse.edc.connector.controlplane.services.contractdefinition.ContractDefinitionServiceImpl;
 import org.eclipse.edc.connector.controlplane.services.contractnegotiation.ContractNegotiationProtocolServiceImpl;
 import org.eclipse.edc.connector.controlplane.services.contractnegotiation.ContractNegotiationServiceImpl;
+import org.eclipse.edc.connector.controlplane.services.participantcontext.ControlPlaneResourceChecks;
 import org.eclipse.edc.connector.controlplane.services.partner.PartnerGroupServiceImpl;
 import org.eclipse.edc.connector.controlplane.services.partner.PartnerServiceImpl;
 import org.eclipse.edc.connector.controlplane.services.policydefinition.PolicyDefinitionEventListener;
@@ -75,6 +76,7 @@ import org.eclipse.edc.connector.controlplane.transfer.spi.types.DataAddressStor
 import org.eclipse.edc.connector.secret.spi.observe.SecretObservableImpl;
 import org.eclipse.edc.connector.spi.service.SecretService;
 import org.eclipse.edc.participant.spi.ParticipantAgentService;
+import org.eclipse.edc.participantcontext.spi.check.ParticipantResourceCheckRegistry;
 import org.eclipse.edc.participantcontext.spi.identity.ParticipantIdentityResolver;
 import org.eclipse.edc.policy.context.request.spi.RequestScopeExtractorRegistry;
 import org.eclipse.edc.policy.engine.spi.PolicyEngine;
@@ -89,6 +91,7 @@ import org.eclipse.edc.spi.iam.IdentityService;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.spi.system.ServiceExtension;
+import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.telemetry.Telemetry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -162,10 +165,19 @@ public class ControlPlaneServicesExtension implements ServiceExtension {
     private PartnerStore partnerStore;
     @Inject
     private PartnerGroupStore partnerGroupStore;
+    @Inject
+    private ParticipantResourceCheckRegistry participantResourceCheckRegistry;
 
     @Override
     public String name() {
         return NAME;
+    }
+
+    @Override
+    public void initialize(ServiceExtensionContext context) {
+        ControlPlaneResourceChecks.checks(assetIndex, policyDefinitionStore, contractDefinitionStore, contractNegotiationStore,
+                        transferProcessStore, partnerStore, partnerGroupStore)
+                .forEach(participantResourceCheckRegistry::register);
     }
 
     @Provider

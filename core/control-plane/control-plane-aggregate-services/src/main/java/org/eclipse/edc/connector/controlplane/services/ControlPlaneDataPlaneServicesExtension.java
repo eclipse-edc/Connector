@@ -18,6 +18,8 @@ import org.eclipse.edc.connector.controlplane.dataplane.spi.DataPlaneSelectorSer
 import org.eclipse.edc.connector.controlplane.dataplane.spi.store.DataPlaneInstanceStore;
 import org.eclipse.edc.connector.controlplane.dataplane.spi.strategy.SelectionStrategyRegistry;
 import org.eclipse.edc.connector.controlplane.services.dataplane.DataPlaneSelectorServiceImpl;
+import org.eclipse.edc.connector.controlplane.services.participantcontext.ControlPlaneResourceChecks;
+import org.eclipse.edc.participantcontext.spi.check.ParticipantResourceCheckRegistry;
 import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.runtime.metamodel.annotation.Inject;
 import org.eclipse.edc.runtime.metamodel.annotation.Provider;
@@ -44,10 +46,17 @@ public class ControlPlaneDataPlaneServicesExtension implements ServiceExtension 
     private SelectionStrategyRegistry selectionStrategyRegistry;
     @Inject
     private TransactionContext transactionContext;
+    @Inject
+    private ParticipantResourceCheckRegistry participantResourceCheckRegistry;
 
     @Override
     public String name() {
         return NAME;
+    }
+
+    @Override
+    public void initialize(ServiceExtensionContext context) {
+        participantResourceCheckRegistry.register(ControlPlaneResourceChecks.dataPlanesCheck(instanceStore));
     }
 
     @Provider

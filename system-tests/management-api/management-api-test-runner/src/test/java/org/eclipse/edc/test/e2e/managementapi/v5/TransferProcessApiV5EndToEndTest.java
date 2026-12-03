@@ -31,6 +31,7 @@ import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
@@ -96,8 +97,8 @@ public class TransferProcessApiV5EndToEndTest {
         }
 
         @AfterEach
-        void teardown(ParticipantContextService participantContextService, TransferProcessStore store) {
-            participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
+        void teardown(TransferProcessStore store, ParticipantContextStore participantContextStore) {
+            participantContextStore.deleteById(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             store.findAll(QuerySpec.none()).forEach(tp -> store.delete(tp.getId()));

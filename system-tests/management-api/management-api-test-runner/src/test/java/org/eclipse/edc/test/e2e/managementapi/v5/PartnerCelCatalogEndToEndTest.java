@@ -36,6 +36,7 @@ import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
 import org.eclipse.edc.participantcontext.spi.config.store.ParticipantContextConfigStore;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContextState;
 import org.eclipse.edc.policy.cel.model.CelExpression;
@@ -103,7 +104,7 @@ public class PartnerCelCatalogEndToEndTest {
         @AfterEach
         void teardown(ParticipantContextService participantContextService, PartnerStore partnerStore, PartnerGroupStore groupStore,
                       CelPolicyExpressionService celExpressionService, ContractDefinitionStore contractDefinitionStore,
-                      PolicyDefinitionStore policyDefinitionStore, AssetIndex assetIndex) {
+                      PolicyDefinitionStore policyDefinitionStore, AssetIndex assetIndex, ParticipantContextStore participantContextStore) {
             partnerStore.query(QuerySpec.none()).forEach(p -> partnerStore.deleteById(p.getParticipantContextId(), p.getId()));
             groupStore.query(QuerySpec.none()).forEach(g -> groupStore.deleteById(g.getParticipantContextId(), g.getId()));
             celExpressionService.query(QuerySpec.none()).orElseThrow(f -> new AssertionError(f.getFailureDetail()))
@@ -112,7 +113,7 @@ public class PartnerCelCatalogEndToEndTest {
             policyDefinitionStore.findAll(QuerySpec.none()).toList().forEach(pd -> policyDefinitionStore.delete(pd.getParticipantContextId(), pd.getId()));
             assetIndex.queryAssets(QuerySpec.none()).toList().forEach(a -> assetIndex.deleteById(a.getParticipantContextId(), a.getId()));
             participantContextService.search(QuerySpec.none()).orElseThrow(f -> new AssertionError(f.getFailureDetail()))
-                    .forEach(pc -> participantContextService.deleteParticipantContext(pc.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail())));
+                    .forEach(pc -> participantContextStore.deleteById(pc.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail())));
         }
 
         @Test

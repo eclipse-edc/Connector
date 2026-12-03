@@ -14,10 +14,13 @@
 
 package org.eclipse.edc.participantcontext.service;
 
+import org.eclipse.edc.participantcontext.spi.check.ParticipantResourceCheckRegistry;
+import org.eclipse.edc.participantcontext.spi.event.ParticipantContextDeleted;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
 import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContextState;
+import org.eclipse.edc.spi.event.EventRouter;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.transaction.spi.TransactionContext;
@@ -27,9 +30,22 @@ import java.util.Collection;
 import static org.eclipse.edc.participantcontext.spi.types.ParticipantContextState.ACTIVATED;
 import static org.eclipse.edc.participantcontext.spi.types.ParticipantContextState.DEACTIVATED;
 
+/**
+ * Default {@link ParticipantContextService}.
+ *
+ * @param participantContextStore the store.
+ * @param transactionContext      the transaction context.
+ * @param resourceCheckRegistry   the checks run before a participant context is deleted.
+ * @param resourceChecksEnabled   whether the checks are run: when false, a participant context is deleted with its
+ *                                data left, e.g. for an extension that implements its own cleanup.
+ * @param eventRouter             the event router.
+ */
 public record ParticipantContextServiceImpl(
         ParticipantContextStore participantContextStore,
-        TransactionContext transactionContext) implements ParticipantContextService {
+        TransactionContext transactionContext,
+        ParticipantResourceCheckRegistry resourceCheckRegistry,
+        boolean resourceChecksEnabled,
+        EventRouter eventRouter) implements ParticipantContextService {
 
 
     @Override
@@ -63,8 +79,15 @@ public record ParticipantContextServiceImpl(
 
     @Override
     public ServiceResult<Void> deleteParticipantContext(String participantContextId) {
-        return transactionContext.execute(() -> participantContextStore.deleteById(participantContextId)
-                .flatMap(ServiceResult::from));
+        // the row lock serializes the deletion with the writes of the configuration, which lock the participant context too
+        return transactionContext.execute(() -> participantContextStore.findByIdForUpdate(participantContextId)
+                .flatMap(ServiceResult::from)
+                .compose(this::verifyDeletable)
+                .compose(stored -> participantContextStore.deleteById(participantContextId).flatMap(ServiceResult::from))
+                .onSuccess(deleted -> eventRouter.publish(ParticipantContextDeleted.Builder.newInstance()
+                        .participantContextId(participantContextId)
+                        .build()))
+                .mapEmpty());
     }
 
     @Override
@@ -77,6 +100,17 @@ public record ParticipantContextServiceImpl(
         return transactionContext.execute(() -> participantContextStore.findById(participantContextId)
                 .flatMap(ServiceResult::from)
                 .compose(stored -> update(stored.toBuilder().state(state).build())));
+    }
+
+    private ServiceResult<ParticipantContext> verifyDeletable(ParticipantContext participantContext) {
+        if (resourceChecksEnabled) {
+            var resourceTypes = resourceCheckRegistry.findResourceTypes(participantContext.getId());
+            if (!resourceTypes.isEmpty()) {
+                return ServiceResult.conflict("Participant context %s still has data, delete it first: %s"
+                        .formatted(participantContext.getId(), String.join(", ", resourceTypes)));
+            }
+        }
+        return ServiceResult.success(participantContext);
     }
 
     private ServiceResult<Void> update(ParticipantContext participantContext) {

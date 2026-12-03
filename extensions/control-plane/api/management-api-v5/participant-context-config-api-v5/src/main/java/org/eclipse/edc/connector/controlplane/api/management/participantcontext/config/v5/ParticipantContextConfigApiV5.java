@@ -90,4 +90,16 @@ public interface ParticipantContextConfigApiV5 {
     )
     JsonObject validateConfigV5(String participantContextId);
 
+    @Operation(description = "Deletes the ParticipantContext config. The ParticipantContext does not need to exist, so that the config " +
+            "of a deleted ParticipantContext can be removed as well.",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "The config was deleted successfully"),
+                    @ApiResponse(responseCode = "401", description = "The request could not be completed, because either the authentication was missing or was not valid.",
+                            content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json")),
+                    @ApiResponse(responseCode = "404", description = "A ParticipantContext config with the given ID does not exist.",
+                            content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json"))
+            }
+    )
+    void deleteConfigV5(String participantContextId);
+
 }

@@ -48,6 +48,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 public class ParticipantContextConfigServiceImplTest {
@@ -358,5 +359,23 @@ public class ParticipantContextConfigServiceImplTest {
     void get_whenNotFound() {
         var result = service.get("participantContext");
         assertThat(result).isFailed().detail().contains("No configuration found for participant context");
+    }
+
+    @Test
+    void delete_shouldNotRequireTheParticipantContext() {
+        when(store.delete("participantContext")).thenReturn(StoreResult.success());
+
+        assertThat(service.delete("participantContext")).isSucceeded();
+
+        verify(store).delete("participantContext");
+        verifyNoInteractions(participantContextStore);
+    }
+
+    @Test
+    void delete_whenNotFound() {
+        when(store.delete("participantContext")).thenReturn(StoreResult.notFound("not found"));
+
+        assertThat(service.delete("participantContext")).isFailed()
+                .satisfies(f -> assertThat(f.getReason()).isEqualTo(ServiceFailure.Reason.NOT_FOUND));
     }
 }

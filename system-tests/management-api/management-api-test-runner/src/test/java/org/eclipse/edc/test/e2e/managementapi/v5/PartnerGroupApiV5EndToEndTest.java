@@ -25,6 +25,7 @@ import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
 import org.eclipse.edc.test.e2e.managementapi.Runtimes;
@@ -69,11 +70,11 @@ public class PartnerGroupApiV5EndToEndTest {
         }
 
         @AfterEach
-        void teardown(ParticipantContextService participantContextService, PartnerStore partnerStore, PartnerGroupStore groupStore) {
+        void teardown(PartnerStore partnerStore, PartnerGroupStore groupStore, ParticipantContextStore participantContextStore) {
             partnerStore.query(QuerySpec.none()).forEach(p -> partnerStore.deleteById(p.getParticipantContextId(), p.getId()));
             groupStore.query(QuerySpec.none()).forEach(g -> groupStore.deleteById(g.getParticipantContextId(), g.getId()));
-            participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
-            participantContextService.deleteParticipantContext(OTHER_PARTICIPANT_CONTEXT_ID).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
+            participantContextStore.deleteById(PARTICIPANT_CONTEXT_ID).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
+            participantContextStore.deleteById(OTHER_PARTICIPANT_CONTEXT_ID).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
         }
 
         @Test

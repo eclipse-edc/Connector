@@ -17,6 +17,7 @@ package org.eclipse.edc.connector.store.sql.participantcontext.config;
 import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
 import org.eclipse.edc.participantcontext.spi.config.store.ParticipantContextConfigStore;
 import org.eclipse.edc.spi.persistence.EdcPersistenceException;
+import org.eclipse.edc.spi.result.StoreResult;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.store.AbstractSqlStore;
@@ -120,6 +121,21 @@ public class SqlParticipantContextConfigStore extends AbstractSqlStore implement
             try (var connection = getConnection()) {
                 var query = statements.getFindByIdTemplate();
                 return queryExecutor.single(connection, true, this::mapResultSet, query, participantContextId);
+            } catch (SQLException e) {
+                throw new EdcPersistenceException(e);
+            }
+        });
+    }
+
+    @Override
+    public StoreResult<Void> delete(String participantContextId) {
+        return transactionContext.execute(() -> {
+            try (var connection = getConnection()) {
+                var deleted = queryExecutor.execute(connection, statements.getDeleteTemplate(), participantContextId);
+                if (deleted == 0) {
+                    return StoreResult.notFound(NOT_FOUND_TEMPLATE.formatted(participantContextId));
+                }
+                return StoreResult.success();
             } catch (SQLException e) {
                 throw new EdcPersistenceException(e);
             }

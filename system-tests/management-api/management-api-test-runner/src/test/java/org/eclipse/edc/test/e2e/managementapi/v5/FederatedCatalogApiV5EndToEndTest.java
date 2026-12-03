@@ -27,6 +27,7 @@ import org.eclipse.edc.junit.annotations.EndToEndTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.test.e2e.managementapi.Runtimes;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,8 +66,8 @@ public class FederatedCatalogApiV5EndToEndTest {
         }
 
         @AfterEach
-        void teardown(ParticipantContextService participantContextService) {
-            participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID);
+        void teardown(ParticipantContextStore participantContextStore) {
+            participantContextStore.deleteById(PARTICIPANT_CONTEXT_ID);
         }
 
         @Test

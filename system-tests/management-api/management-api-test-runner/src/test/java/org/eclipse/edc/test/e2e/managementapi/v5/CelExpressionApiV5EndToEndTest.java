@@ -24,6 +24,7 @@ import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.policy.cel.model.CelExpression;
 import org.eclipse.edc.policy.cel.service.CelPolicyExpressionService;
 import org.eclipse.edc.policy.cel.store.CelExpressionStore;
@@ -109,8 +110,8 @@ public class CelExpressionApiV5EndToEndTest {
         }
 
         @AfterEach
-        void teardown(ParticipantContextService participantContextService, PolicyDefinitionStore store) {
-            participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
+        void teardown(PolicyDefinitionStore store, ParticipantContextStore participantContextStore) {
+            participantContextStore.deleteById(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             store.findAll(QuerySpec.none()).forEach(pd -> store.delete(pd.getParticipantContextId(), pd.getId()));

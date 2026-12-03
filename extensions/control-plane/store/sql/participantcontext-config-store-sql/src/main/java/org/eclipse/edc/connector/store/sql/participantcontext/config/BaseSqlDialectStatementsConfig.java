@@ -62,4 +62,9 @@ public class BaseSqlDialectStatementsConfig implements ParticipantContextConfigS
                 .update(getParticipantContextConfigTable(), getIdColumn());
     }
 
+    @Override
+    public String getDeleteTemplate() {
+        return executeStatement().delete(getParticipantContextConfigTable(), getIdColumn());
+    }
+
 }

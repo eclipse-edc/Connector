@@ -42,6 +42,7 @@ import static org.eclipse.edc.api.model.IdResponse.ID_RESPONSE_TYPE;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.CONTEXT;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.ID;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -209,6 +210,18 @@ public abstract class ParticipantContextApiControllerTestBase extends RestContro
                     .delete("/participants/id")
                     .then()
                     .statusCode(404);
+        }
+
+        @Test
+        void delete_shouldReturnConflict_whenDataIsLeft() {
+            when(service.deleteParticipantContext(any())).thenReturn(ServiceResult.conflict("Participant context id still has data, delete it first: config, assets"));
+
+            baseRequest()
+                    .delete("/participants/id")
+                    .then()
+                    .statusCode(409)
+                    .contentType(JSON)
+                    .body("[0].message", containsString("config, assets"));
         }
 
     }

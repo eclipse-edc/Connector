@@ -15,6 +15,7 @@
 package org.eclipse.edc.participantcontext.spi.config.store;
 
 import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
+import org.eclipse.edc.spi.result.StoreFailure;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -221,6 +222,26 @@ public abstract class ParticipantContextConfigStoreTestBase {
     @Test
     void get_whenNotFound() {
         assertThat(getStore().get("participant1")).isNull();
+    }
+
+    @Test
+    protected void delete_shouldRemoveTheConfiguration() {
+        getStore().save(config());
+        getStore().save(config().toBuilder().participantContextId("participant2").build());
+
+        var result = getStore().delete("participant1");
+
+        assertThat(result.succeeded()).isTrue();
+        assertThat(getStore().get("participant1")).isNull();
+        assertThat(getStore().get("participant2")).isNotNull();
+    }
+
+    @Test
+    protected void delete_whenNotFound() {
+        var result = getStore().delete("participant1");
+
+        assertThat(result.failed()).isTrue();
+        assertThat(result.reason()).isEqualTo(StoreFailure.Reason.NOT_FOUND);
     }
 
 }
