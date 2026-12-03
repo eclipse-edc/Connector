@@ -14,8 +14,10 @@
 
 package org.eclipse.edc.iam.decentralizedclaims.core.scope;
 
+import org.eclipse.edc.iam.decentralizedclaims.core.scope.defaults.InMemoryDcpScopeStore;
 import org.eclipse.edc.iam.decentralizedclaims.spi.scope.DcpScope;
 import org.eclipse.edc.iam.decentralizedclaims.spi.scope.store.DcpScopeStore;
+import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.result.StoreResult;
 import org.eclipse.edc.transaction.spi.NoopTransactionContext;
@@ -23,7 +25,9 @@ import org.eclipse.edc.transaction.spi.TransactionContext;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
@@ -174,5 +178,30 @@ class DcpScopeRegistryImplTest {
 
         assertThat(res).isSucceeded().isEqualTo(expected);
         verify(store).query(any());
+    }
+
+    @Test
+    void getDefaultScopes_should_return_all_default_scopes_when_more_than_the_default_query_limit() {
+        var inMemoryStore = new InMemoryDcpScopeStore(CriterionOperatorRegistryImpl.ofDefaults());
+        IntStream.range(0, 60).forEach(i -> inMemoryStore.save(DcpScope.Builder.newInstance().id("d" + i).value("v" + i).profile("p").build()));
+        inMemoryStore.save(DcpScope.Builder.newInstance().id("p").value("v").type(DcpScope.Type.POLICY).profile("p").prefixMapping("pm").build());
+
+        var res = new DcpScopeRegistryImpl(transactionContext, inMemoryStore).getDefaultScopes();
+
+        assertThat(res).isSucceeded().asInstanceOf(list(DcpScope.class)).hasSize(60)
+                .allMatch(scope -> scope.getType() == DcpScope.Type.DEFAULT);
+    }
+
+    @Test
+    void getScopeMapping_should_return_all_policy_scopes_when_more_than_the_default_query_limit() {
+        var inMemoryStore = new InMemoryDcpScopeStore(CriterionOperatorRegistryImpl.ofDefaults());
+        IntStream.range(0, 60).forEach(i -> inMemoryStore.save(DcpScope.Builder.newInstance().id("p" + i).value("v" + i).type(DcpScope.Type.POLICY)
+                .profile("p").prefixMapping("pm" + i).build()));
+        inMemoryStore.save(DcpScope.Builder.newInstance().id("d").value("v").profile("p").build());
+
+        var res = new DcpScopeRegistryImpl(transactionContext, inMemoryStore).getScopeMapping();
+
+        assertThat(res).isSucceeded().asInstanceOf(list(DcpScope.class)).hasSize(60)
+                .allMatch(scope -> scope.getType() == DcpScope.Type.POLICY);
     }
 }

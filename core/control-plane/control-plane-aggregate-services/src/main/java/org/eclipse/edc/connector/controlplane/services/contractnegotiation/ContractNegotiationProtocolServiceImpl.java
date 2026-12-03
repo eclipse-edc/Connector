@@ -43,7 +43,6 @@ import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.policy.model.PolicyType;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.monitor.Monitor;
-import org.eclipse.edc.spi.query.Criterion;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.spi.result.StoreFailure;
 import org.eclipse.edc.spi.result.StoreResult;
@@ -66,6 +65,7 @@ import static org.eclipse.edc.connector.controlplane.contract.spi.types.negotiat
 import static org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiationStates.VERIFYING;
 import static org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiationStates.isFinal;
 import static org.eclipse.edc.participantcontext.spi.types.ParticipantResource.queryByParticipantContextId;
+import static org.eclipse.edc.spi.query.Criterion.criterion;
 
 public class ContractNegotiationProtocolServiceImpl implements ContractNegotiationProtocolService {
 
@@ -414,14 +414,13 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
      */
     private @Nullable ContractNegotiation findRequestedBy(ParticipantContext participantContext, String consumerPid, String counterPartyIdentity) {
         var query = queryByParticipantContextId(participantContext.getId())
-                .filter(Criterion.criterion("correlationId", "=", consumerPid))
+                .filter(criterion("correlationId", "=", consumerPid))
+                .filter(criterion("type", "=", PROVIDER.name()))
+                .filter(criterion("counterPartyId", "=", counterPartyIdentity))
+                .limit(1)
                 .build();
         try (var negotiations = store.queryNegotiations(query)) {
-            return negotiations
-                    .filter(negotiation -> negotiation.getType() == PROVIDER)
-                    .filter(negotiation -> counterPartyIdentity.equals(negotiation.getCounterPartyId()))
-                    .findFirst()
-                    .orElse(null);
+            return negotiations.findFirst().orElse(null);
         }
     }
 

@@ -646,6 +646,27 @@ public abstract class ContractNegotiationStoreTestBase {
         }
 
         @Test
+        void shouldFilterByCorrelationIdTypeAndCounterPartyId() {
+            getContractNegotiationStore().save(createNegotiationBuilder("provider-of-counter-party").type(PROVIDER)
+                    .correlationId("consumerPid").counterPartyId("counterPartyId").build());
+            getContractNegotiationStore().save(createNegotiationBuilder("consumer-side").type(CONSUMER)
+                    .correlationId("consumerPid").counterPartyId("counterPartyId").build());
+            getContractNegotiationStore().save(createNegotiationBuilder("provider-of-another-counter-party").type(PROVIDER)
+                    .correlationId("consumerPid").counterPartyId("anotherCounterPartyId").build());
+            getContractNegotiationStore().save(createNegotiationBuilder("other-correlation-id").type(PROVIDER)
+                    .correlationId("anotherConsumerPid").counterPartyId("counterPartyId").build());
+            var querySpec = QuerySpec.Builder.newInstance()
+                    .filter(criterion("correlationId", "=", "consumerPid"))
+                    .filter(criterion("type", "=", PROVIDER.name()))
+                    .filter(criterion("counterPartyId", "=", "counterPartyId"))
+                    .build();
+
+            var result = getContractNegotiationStore().queryNegotiations(querySpec);
+
+            assertThat(result).extracting(ContractNegotiation::getId).containsExactly("provider-of-counter-party");
+        }
+
+        @Test
         @DisplayName("Verify that paging and sorting is used")
         void withPagingAndSorting() {
             var querySpec = QuerySpec.Builder.newInstance()
