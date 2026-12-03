@@ -332,6 +332,21 @@ public abstract class PolicyDefinitionApiControllerTestBase extends RestControll
         }
 
         @Test
+        void search_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+            when(service.search(any())).thenReturn(ServiceResult.success(List.of()));
+
+            baseRequest(participantContextId)
+                    .contentType(JSON)
+                    .post("/policydefinitions/request")
+                    .then()
+                    .log().ifError()
+                    .statusCode(200)
+                    .contentType(JSON)
+                    .body("size()", is(0));
+            verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
+        }
+
+        @Test
         void search_shouldReturn400_whenInvalidQuery() {
             var requestBody = Json.createObjectBuilder()
                     .add(TYPE, EDC_QUERY_SPEC_TYPE_TERM)

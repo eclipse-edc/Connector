@@ -53,7 +53,7 @@ public class DataspaceProfileApiV5EndToEndTest {
 
         @AfterEach
         void tearDown(DataspaceProfileService service) {
-            service.search(QuerySpec.max()).getContent()
+            service.search(QuerySpec.none()).getContent()
                     .forEach(profile -> service.deleteById(profile.getName()));
         }
 

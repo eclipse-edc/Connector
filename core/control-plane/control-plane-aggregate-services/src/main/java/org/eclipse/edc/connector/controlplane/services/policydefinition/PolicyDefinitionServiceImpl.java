@@ -96,14 +96,14 @@ public class PolicyDefinitionServiceImpl implements PolicyDefinitionService {
             var contractFilter = criterion("contractPolicyId", "=", policyId);
             var accessFilter = criterion("accessPolicyId", "=", policyId);
 
-            var queryContractPolicyFilter = QuerySpec.Builder.newInstance().filter(contractFilter).filter(participantFilter).build();
+            var queryContractPolicyFilter = QuerySpec.Builder.newInstance().filter(contractFilter).filter(participantFilter).limit(1).build();
             try (var contractDefinitionOnPolicy = contractDefinitionStore.findAll(queryContractPolicyFilter)) {
                 if (contractDefinitionOnPolicy.findAny().isPresent()) {
                     return ServiceResult.conflict(format("PolicyDefinition %s cannot be deleted as it is referenced by at least one contract definition", policyId));
                 }
             }
 
-            var queryAccessPolicyFilter = QuerySpec.Builder.newInstance().filter(accessFilter).filter(participantFilter).build();
+            var queryAccessPolicyFilter = QuerySpec.Builder.newInstance().filter(accessFilter).filter(participantFilter).limit(1).build();
             try (var accessDefinitionOnPolicy = contractDefinitionStore.findAll(queryAccessPolicyFilter)) {
                 if (accessDefinitionOnPolicy.findAny().isPresent()) {
                     return ServiceResult.conflict(format("PolicyDefinition %s cannot be deleted as it is referenced by at least one contract definition", policyId));

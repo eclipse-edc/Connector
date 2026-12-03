@@ -40,7 +40,7 @@ public abstract class BaseCatalogsApiController {
 
     public JsonArray requestCatalogs(String participantContextId, JsonObject querySpecJson, boolean flatten) {
         var querySpec = querySpecJson == null
-                ? QuerySpec.none()
+                ? QuerySpec.firstPage()
                 : transformerRegistry.transform(querySpecJson, QuerySpec.class)
                         .orElseThrow(InvalidRequestException::new);
 

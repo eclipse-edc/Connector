@@ -94,6 +94,21 @@ class CatalogServiceImplTest {
     }
 
     @Test
+    void requestCatalogPage_shouldRequestTheDefaultPageSize_whenThereIsNoQuerySpec() {
+        var request = CatalogRequest.Builder.newInstance().counterPartyId("counterPartyId").counterPartyAddress("http://provider/url").protocol("protocol").build();
+        when(dispatcher.dispatch(any(), eq(ProtocolResponse.class), any()))
+                .thenReturn(completedFuture(StatusResult.success(new ProtocolResponse<>("content".getBytes(), Map.of()))));
+
+        var result = service.requestCatalogPage(participantContext, request);
+
+        assertThat(result).succeedsWithin(5, SECONDS).satisfies(statusResult -> assertThat(statusResult).isSucceeded());
+        var captor = ArgumentCaptor.forClass(CatalogRequestMessage.class);
+        verify(dispatcher).dispatch(eq(participantContext.getId()), eq(ProtocolResponse.class), captor.capture());
+        assertThat(captor.getValue().getQuerySpec().getLimit()).isEqualTo(50);
+        assertThat(captor.getValue().getQuerySpec().getOffset()).isZero();
+    }
+
+    @Test
     void requestCatalogPage_shouldReadThePreviousLink_whenNamedPrevious() {
         var request = CatalogRequest.Builder.newInstance().counterPartyId("counterPartyId").counterPartyAddress("http://provider/url").protocol("protocol").build();
         var headers = Map.of("Link", List.of("<http://provider/catalog/request?n=1>; rel=\"previous\""));

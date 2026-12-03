@@ -49,6 +49,7 @@ import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 import static org.eclipse.edc.spi.query.QuerySpec.EDC_QUERY_SPEC_TYPE_TERM;
 import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -88,6 +89,22 @@ public abstract class ContractDefinitionApiControllerTest extends RestController
                 .body("size()", greaterThan(0));
 
         verify(service).search(argThat(q -> q.getFilterExpression().size() == 1));
+    }
+
+    @Test
+    void queryAllContractDefinitions_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(service.search(any())).thenReturn(ServiceResult.success(List.of()));
+
+        baseRequest(participantContextId)
+                .contentType(JSON)
+                .post("/request")
+                .then()
+                .log().ifError()
+                .statusCode(200)
+                .contentType(JSON)
+                .body("size()", is(0));
+
+        verify(service).search(argThat(q -> q.getLimit() == 50 && q.getOffset() == 0));
     }
 
     @Test

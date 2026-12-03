@@ -108,7 +108,7 @@ public class DcpScopeApiV5Controller implements DcpScopeApiV5 {
     public JsonArray queryDcpScopesV5(@SchemaType(value = EDC_QUERY_SPEC_TYPE_TERM, version = "v4") JsonObject querySpecJson) {
         QuerySpec querySpec;
         if (querySpecJson == null) {
-            querySpec = QuerySpec.Builder.newInstance().build();
+            querySpec = QuerySpec.firstPage();
         } else {
             querySpec = transformerRegistry.transform(querySpecJson, QuerySpec.class)
                     .orElseThrow(InvalidRequestException::new);

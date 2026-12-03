@@ -29,6 +29,10 @@ import static org.eclipse.edc.spi.query.QuerySpec.EDC_QUERY_SPEC_OFFSET;
 import static org.eclipse.edc.spi.query.QuerySpec.EDC_QUERY_SPEC_SORT_FIELD;
 import static org.eclipse.edc.spi.query.QuerySpec.EDC_QUERY_SPEC_SORT_ORDER;
 
+/**
+ * Transforms a {@link JsonObject} in JSON-LD expanded form to a {@link QuerySpec}. Without a limit, the query has a limit
+ * of {@link QuerySpec#DEFAULT_PAGE_SIZE}.
+ */
 public class JsonObjectToQuerySpecTransformer extends JsonLdToModelTransformer<JsonObject, QuerySpec> {
 
     public JsonObjectToQuerySpecTransformer() {
@@ -37,7 +41,7 @@ public class JsonObjectToQuerySpecTransformer extends JsonLdToModelTransformer<J
 
     @Override
     public @Nullable QuerySpec transform(@NotNull JsonObject input, @NotNull TransformerContext context) {
-        var builder = QuerySpec.Builder.newInstance();
+        var builder = QuerySpec.Builder.newInstance().defaultPageSize();
 
         visitProperties(input, key -> {
             switch (key) {

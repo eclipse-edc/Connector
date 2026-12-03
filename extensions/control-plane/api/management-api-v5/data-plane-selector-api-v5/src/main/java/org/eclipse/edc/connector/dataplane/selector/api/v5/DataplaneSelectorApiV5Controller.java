@@ -72,7 +72,7 @@ public class DataplaneSelectorApiV5Controller implements DataplaneSelectorApiV5 
 
         QuerySpec querySpec;
         if (querySpecJson == null) {
-            querySpec = QuerySpec.Builder.newInstance().build();
+            querySpec = QuerySpec.firstPage();
         } else {
             querySpec = transformerRegistry.transform(querySpecJson, QuerySpec.class)
                     .orElseThrow(InvalidRequestException::new);

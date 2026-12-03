@@ -224,7 +224,7 @@ class DatasetResolverImplIntegrationTest {
         var catchAllDefinition = getContractDefBuilder("def1").build();
         when(contractDefinitionResolver.resolveFor(any(), isA(ParticipantAgent.class))).thenReturn(new ResolvedContractDefinitions(List.of(catchAllDefinition)));
 
-        var datasets = resolver.query(createParticipantContext(), createAgent(), QuerySpec.max(), "protocol").toList();
+        var datasets = resolver.query(createParticipantContext(), createAgent(), QuerySpec.none(), "protocol").toList();
 
         var expected = range(1, count + 1).mapToObj(i -> "asset-" + i).sorted().toList();
         assertThat(datasets).extracting(Dataset::getId).containsExactlyElementsOf(expected);

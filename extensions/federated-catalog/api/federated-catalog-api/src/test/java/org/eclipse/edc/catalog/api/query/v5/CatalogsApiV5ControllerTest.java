@@ -26,7 +26,6 @@ import org.eclipse.edc.protocol.dsp.catalog.transform.from.JsonObjectFromCatalog
 import org.eclipse.edc.protocol.dsp.catalog.transform.from.JsonObjectFromDataServiceTransformer;
 import org.eclipse.edc.protocol.dsp.catalog.transform.from.JsonObjectFromDatasetTransformer;
 import org.eclipse.edc.protocol.dsp.catalog.transform.from.JsonObjectFromDistributionTransformer;
-import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.transform.TypeTransformerRegistryImpl;
 import org.eclipse.edc.transform.transformer.edc.to.JsonObjectToQuerySpecTransformer;
@@ -45,6 +44,7 @@ import static org.eclipse.edc.protocol.dsp.spi.type.Dsp2025Constants.DSP_NAMESPA
 import static org.eclipse.edc.spi.constants.CoreConstants.JSON_LD;
 import static org.hamcrest.CoreMatchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -107,7 +107,7 @@ class CatalogsApiV5ControllerTest extends RestControllerTestBase {
     }
 
     @Test
-    void queryApi_shouldUseEmptyQuerySpec_whenRequestBodyIsNull() {
+    void queryApi_shouldQueryTheDefaultPageSize_whenRequestBodyIsNull() {
         when(authorizationService.authorize(any(), eq(PARTICIPANT_CONTEXT_ID), eq(PARTICIPANT_CONTEXT_ID), eq(ParticipantContext.class))).thenReturn(ServiceResult.success());
         when(queryService.getCatalog(any(), any())).thenReturn(ServiceResult.success(emptyList()));
 
@@ -120,7 +120,8 @@ class CatalogsApiV5ControllerTest extends RestControllerTestBase {
                 .contentType(JSON)
                 .body("size()", is(0));
 
-        verify(queryService).getCatalog(eq(PARTICIPANT_CONTEXT_ID), eq(QuerySpec.none()));
+        verify(queryService).getCatalog(eq(PARTICIPANT_CONTEXT_ID), argThat(querySpec -> querySpec.getLimit() == 50 &&
+                querySpec.getOffset() == 0 && querySpec.getFilterExpression().isEmpty()));
     }
 
     @Override

@@ -263,7 +263,7 @@ public class CelExpressionEngineImpl implements CelExpressionEngine {
     }
 
     private Expressions loadExpressions() {
-        var all = ctx.execute(() -> store.query(QuerySpec.max()));
+        var all = ctx.execute(() -> store.query(QuerySpec.none()));
         var byLeftOperand = new HashMap<String, List<CelExpression>>();
         var byAction = new HashMap<String, List<CelExpression>>();
         for (var expression : all) {

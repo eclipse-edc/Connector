@@ -97,14 +97,14 @@ public class CatalogApiV5EndToEndTest {
 
         @AfterEach
         void teardown(ParticipantContextService participantContextService, DataPlaneInstanceStore dataPlaneInstanceStore) {
-            var list = participantContextService.search(QuerySpec.max())
+            var list = participantContextService.search(QuerySpec.none())
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             for (var p : list) {
                 participantContextService.deleteParticipantContext(p.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
             }
 
-            dataPlaneInstanceStore.query(QuerySpec.max()).toList().forEach(dp -> dataPlaneInstanceStore.deleteById(dp.getParticipantContextId(), dp.getId()));
+            dataPlaneInstanceStore.query(QuerySpec.none()).toList().forEach(dp -> dataPlaneInstanceStore.deleteById(dp.getParticipantContextId(), dp.getId()));
         }
 
         @Test

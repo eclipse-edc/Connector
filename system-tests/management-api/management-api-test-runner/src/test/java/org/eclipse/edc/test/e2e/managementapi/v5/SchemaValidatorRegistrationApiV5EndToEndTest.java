@@ -105,8 +105,8 @@ public class SchemaValidatorRegistrationApiV5EndToEndTest {
         void teardown(ParticipantContextService participantContextService, SchemaValidatorRegistrationStore store, CachedDocumentStore cachedDocumentStore) {
             participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
-            store.findAll(QuerySpec.max()).forEach(r -> store.delete(r.getId()));
-            cachedDocumentStore.findAll(QuerySpec.max()).forEach(d -> cachedDocumentStore.delete(d.getId()));
+            store.findAll(QuerySpec.none()).forEach(r -> store.delete(r.getId()));
+            cachedDocumentStore.findAll(QuerySpec.none()).forEach(d -> cachedDocumentStore.delete(d.getId()));
         }
 
         @Test

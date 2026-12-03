@@ -133,7 +133,7 @@ public abstract class PolicyDefinitionStoreTestBase {
             assertThat(result.succeeded()).isTrue();
             assertThat(store.findById(PARTICIPANT_CONTEXT_ID, id)).usingRecursiveComparison().isEqualTo(policy);
             assertThat(store.findById(ANOTHER_PARTICIPANT_CONTEXT_ID, id)).usingRecursiveComparison().isEqualTo(otherPolicy);
-            assertThat(store.findAll(QuerySpec.max())).hasSize(2);
+            assertThat(store.findAll(QuerySpec.none())).hasSize(2);
         }
 
         @Test

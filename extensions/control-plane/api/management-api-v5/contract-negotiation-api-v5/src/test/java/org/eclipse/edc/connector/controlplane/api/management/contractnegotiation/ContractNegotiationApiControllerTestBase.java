@@ -67,6 +67,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.refEq;
@@ -512,6 +513,21 @@ public abstract class ContractNegotiationApiControllerTestBase extends RestContr
             verify(transformerRegistry, times(2)).transform(any(ContractNegotiation.class), eq(JsonObject.class));
         }
 
+        @Test
+        void query_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+            when(service.search(any(QuerySpec.class))).thenReturn(ServiceResult.success(List.of()));
+
+            baseRequest(participantContextId)
+                    .contentType(JSON)
+                    .post("/contractnegotiations/request")
+                    .then()
+                    .log().ifError()
+                    .statusCode(200)
+                    .contentType(JSON)
+                    .body("size()", is(0));
+
+            verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
+        }
 
         @Test
         void query_queryTransformationFails() {

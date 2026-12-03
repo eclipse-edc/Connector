@@ -77,7 +77,7 @@ public abstract class BaseAssetApiController {
     public JsonArray requestAssets(JsonObject querySpecJson) {
         QuerySpec querySpec;
         if (querySpecJson == null) {
-            querySpec = QuerySpec.Builder.newInstance().build();
+            querySpec = QuerySpec.firstPage();
         } else {
             validator.validate(EDC_QUERY_SPEC_TYPE, querySpecJson).orElseThrow(ValidationFailureException::new);
 

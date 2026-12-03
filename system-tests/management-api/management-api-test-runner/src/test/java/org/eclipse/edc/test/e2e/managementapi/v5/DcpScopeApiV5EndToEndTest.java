@@ -70,13 +70,13 @@ public class DcpScopeApiV5EndToEndTest {
 
         @AfterEach
         void tearDown(DcpScopeRegistry registry, ParticipantContextService participantContextService) {
-            var list = participantContextService.search(QuerySpec.max())
+            var list = participantContextService.search(QuerySpec.none())
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             for (var p : list) {
                 participantContextService.deleteParticipantContext(p.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
             }
-            registry.query(QuerySpec.max()).getContent()
+            registry.query(QuerySpec.none()).getContent()
                     .forEach(scope -> registry.remove(scope.getId()).getContent());
         }
 
@@ -305,7 +305,7 @@ public class DcpScopeApiV5EndToEndTest {
         }
 
         private Optional<DcpScope> find(DcpScopeRegistry registry, String id) {
-            return registry.query(QuerySpec.max()).getContent().stream()
+            return registry.query(QuerySpec.none()).getContent().stream()
                     .filter(scope -> scope.getId().equals(id))
                     .findFirst();
         }

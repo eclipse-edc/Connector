@@ -119,7 +119,7 @@ public class CelPolicyExpressionServiceImplTest {
 
         when(store.query(any())).thenReturn(List.of(celExpression("id1"), celExpression("id2")));
 
-        var result = service.query(QuerySpec.max());
+        var result = service.query(QuerySpec.none());
 
         assertThat(result).isSucceeded().satisfies(celExpressions -> {
             Assertions.assertThat(celExpressions).hasSize(2);

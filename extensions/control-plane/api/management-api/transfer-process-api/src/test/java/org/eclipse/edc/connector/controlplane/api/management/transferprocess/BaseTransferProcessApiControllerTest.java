@@ -58,6 +58,7 @@ import static org.eclipse.edc.spi.query.QuerySpec.EDC_QUERY_SPEC_TYPE_TERM;
 import static org.eclipse.edc.validator.spi.Violation.violation;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
@@ -189,8 +190,7 @@ public abstract class BaseTransferProcessApiControllerTest extends RestControlle
         }
 
         @Test
-        void shouldNotReturnError_whenEmptyBody() {
-            var querySpec = QuerySpec.none();
+        void shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
             when(service.search(any())).thenReturn(ServiceResult.success(emptyList()));
 
             baseRequest()
@@ -201,7 +201,7 @@ public abstract class BaseTransferProcessApiControllerTest extends RestControlle
                     .contentType(JSON)
                     .body("size()", is(0));
 
-            verify(service).search(querySpec);
+            verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
             verifyNoInteractions(validatorRegistry, transformerRegistry);
         }
 

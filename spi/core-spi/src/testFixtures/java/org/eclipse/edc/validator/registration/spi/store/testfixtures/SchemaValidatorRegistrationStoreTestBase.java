@@ -137,7 +137,7 @@ public abstract class SchemaValidatorRegistrationStoreTestBase {
     void findAll() {
         IntStream.range(0, 5).forEach(i -> getStore().create(registration(randomId(), "v5", "Type" + i, "https://example.com/schema/" + i + ".json")));
 
-        var result = getStore().findAll(QuerySpec.max()).toList();
+        var result = getStore().findAll(QuerySpec.none()).toList();
 
         assertThat(result).hasSize(5);
     }

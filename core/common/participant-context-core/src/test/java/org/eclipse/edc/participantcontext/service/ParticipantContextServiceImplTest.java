@@ -222,7 +222,7 @@ class ParticipantContextServiceImplTest {
                 createParticipantContextContext(),
                 createParticipantContextContext())));
 
-        assertThat(participantContextService.search(QuerySpec.max()))
+        assertThat(participantContextService.search(QuerySpec.none()))
                 .isSucceeded()
                 .satisfies(res -> Assertions.assertThat(res).hasSize(3));
 

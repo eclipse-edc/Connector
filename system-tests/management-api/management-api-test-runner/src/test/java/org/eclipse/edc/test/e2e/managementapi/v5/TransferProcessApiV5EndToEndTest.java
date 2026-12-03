@@ -100,7 +100,7 @@ public class TransferProcessApiV5EndToEndTest {
             participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
-            store.findAll(QuerySpec.max()).forEach(tp -> store.delete(tp.getId()));
+            store.findAll(QuerySpec.none()).forEach(tp -> store.delete(tp.getId()));
 
         }
 

@@ -251,7 +251,8 @@ public class SqlTransferProcessStore extends AbstractSqlStore implements Transfe
 
     private QuerySpec correlationIdQuerySpec(String correlationId) {
         var criterion = criterion("correlationId", "=", correlationId);
-        return QuerySpec.Builder.newInstance().filter(criterion).build();
+        // a limit of 2 is enough for single() to detect a duplicate
+        return QuerySpec.Builder.newInstance().filter(criterion).limit(2).build();
     }
 
     private @Nullable TransferProcess findByIdInternal(Connection conn, String id) {

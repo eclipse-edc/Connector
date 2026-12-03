@@ -92,6 +92,22 @@ class DataplaneSelectorApiV5ControllerTest extends RestControllerTestBase {
     }
 
     @Test
+    void query_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(selectionService.search(any())).thenReturn(ServiceResult.success(List.of()));
+
+        baseRequest()
+                .contentType(JSON)
+                .post("/request")
+                .then()
+                .log().ifError()
+                .statusCode(200)
+                .contentType(JSON)
+                .body("size()", is(0));
+
+        verify(selectionService).search(argThat(query -> query.getLimit() == 50 && query.getOffset() == 0));
+    }
+
+    @Test
     void query_shouldReturnEmptyArray_whenNoInstances() {
         when(transformerRegistry.transform(any(JsonObject.class), eq(QuerySpec.class))).thenReturn(Result.success(QuerySpec.Builder.newInstance().build()));
         when(selectionService.search(any())).thenReturn(ServiceResult.success(List.of()));

@@ -114,7 +114,7 @@ public class AssetApiV5Controller implements AssetApiV5 {
 
         QuerySpec querySpec;
         if (querySpecJson == null) {
-            querySpec = QuerySpec.Builder.newInstance().build();
+            querySpec = QuerySpec.firstPage();
         } else {
             validator.validate(EDC_QUERY_SPEC_TYPE, querySpecJson).orElseThrow(ValidationFailureException::new);
 

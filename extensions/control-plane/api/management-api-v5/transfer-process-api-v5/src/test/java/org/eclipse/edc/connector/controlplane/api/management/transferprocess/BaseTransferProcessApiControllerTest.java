@@ -200,8 +200,7 @@ public abstract class BaseTransferProcessApiControllerTest extends RestControlle
         }
 
         @Test
-        void shouldNotReturnError_whenEmptyBody() {
-            var querySpec = QuerySpec.none();
+        void shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
             when(service.search(any())).thenReturn(ServiceResult.success(emptyList()));
 
             baseRequest(participantContextId)
@@ -212,7 +211,7 @@ public abstract class BaseTransferProcessApiControllerTest extends RestControlle
                     .contentType(JSON)
                     .body("size()", is(0));
 
-            verify(service).search(argThat(s -> s.getOffset() == querySpec.getOffset() &&
+            verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0 &&
                     s.getFilterExpression().stream().anyMatch(c -> c.getOperandLeft().equals("participantContextId") &&
                             c.getOperator().equals("=") &&
                             c.getOperandRight().equals(participantContextId))));

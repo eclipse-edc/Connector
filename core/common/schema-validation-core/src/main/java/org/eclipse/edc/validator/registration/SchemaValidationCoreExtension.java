@@ -69,7 +69,7 @@ public class SchemaValidationCoreExtension implements ServiceExtension {
     @Override
     public void start() {
         transactionContext.execute(() -> {
-            try (var stream = store.findAll(QuerySpec.max())) {
+            try (var stream = store.findAll(QuerySpec.none())) {
                 stream.forEach(registration -> registrar.ensureRegistered(registration.getVersion(), registration.getValidatedType()));
             }
         });

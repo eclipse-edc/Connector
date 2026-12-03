@@ -83,7 +83,7 @@ public class ContractAgreementApiV5EndToEndTest {
             participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
-            store.queryNegotiations(QuerySpec.max()).forEach(cn -> store.deleteById(cn.getId()));
+            store.queryNegotiations(QuerySpec.none()).forEach(cn -> store.deleteById(cn.getId()));
         }
 
 

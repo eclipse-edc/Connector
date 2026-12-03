@@ -84,7 +84,7 @@ public class PolicyDefinitionApiV5Controller implements PolicyDefinitionApiV5 {
                 .orElseThrow(exceptionMapper(ParticipantContext.class, participantContextId));
         QuerySpec querySpec;
         if (querySpecJson == null) {
-            querySpec = QuerySpec.Builder.newInstance().build();
+            querySpec = QuerySpec.firstPage();
         } else {
             querySpec = typeTransformerRegistry.transform(querySpecJson, QuerySpec.class)
                     .orElseThrow(InvalidRequestException::new);

@@ -101,6 +101,19 @@ class JsonObjectToCatalogRequestMessageTransformerTest {
     }
 
     @Test
+    void transform_shouldLimitToTheDefaultPageSize_whenThereIsNoFilter() {
+        var message = jsonFactory.createObjectBuilder()
+                .add(TYPE, DSP_NAMESPACE.toIri(DSPACE_TYPE_CATALOG_REQUEST_MESSAGE_TERM))
+                .build();
+
+        var result = transformer.transform(message, context);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getQuerySpec().getLimit()).isEqualTo(50);
+        assertThat(result.getQuerySpec().getOffset()).isZero();
+    }
+
+    @Test
     void transform_shouldCapTheDefaultLimit_whenThereIsNoFilter() {
         transformer = new JsonObjectToCatalogRequestMessageTransformer(DSP_NAMESPACE, 10);
         var message = jsonFactory.createObjectBuilder()

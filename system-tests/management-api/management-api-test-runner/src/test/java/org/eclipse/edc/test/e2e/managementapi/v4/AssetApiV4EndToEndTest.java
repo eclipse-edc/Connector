@@ -72,7 +72,7 @@ public class AssetApiV4EndToEndTest {
 
         @AfterEach
         void teardown(ContractNegotiationStore negotiationStore) {
-            negotiationStore.queryNegotiations(QuerySpec.max()).forEach(cn -> negotiationStore.deleteById(cn.getId()));
+            negotiationStore.queryNegotiations(QuerySpec.none()).forEach(cn -> negotiationStore.deleteById(cn.getId()));
         }
 
         @Test

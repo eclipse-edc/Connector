@@ -50,6 +50,7 @@ import static org.eclipse.edc.spi.query.QuerySpec.EDC_QUERY_SPEC_TYPE_TERM;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
@@ -153,6 +154,23 @@ public abstract class BaseContractAgreementApiV5ControllerTest extends RestContr
         verify(transformerRegistry, times(2)).transform(any(ContractAgreement.class), eq(JsonObject.class));
         verify(monitor, times(2)).warning(eq("test-failure"));
         verifyNoMoreInteractions(service, transformerRegistry);
+    }
+
+    @Test
+    void queryAllAgreements_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(service.search(any(QuerySpec.class))).thenReturn(ServiceResult.success(emptyList()));
+
+        baseRequest(participantContextId)
+                .contentType(JSON)
+                .post("/request")
+                .then()
+                .log().ifError()
+                .statusCode(200)
+                .contentType(JSON)
+                .body("size()", equalTo(0));
+
+        verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
+        verifyNoInteractions(validatorRegistry);
     }
 
     @Test

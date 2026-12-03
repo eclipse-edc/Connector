@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
@@ -154,12 +155,23 @@ class DataspaceProfileApiV5ControllerTest extends RestControllerTestBase {
 
     @Test
     void query() {
-        when(transformerRegistry.transform(isA(JsonObject.class), eq(QuerySpec.class))).thenReturn(Result.success(QuerySpec.max()));
+        when(transformerRegistry.transform(isA(JsonObject.class), eq(QuerySpec.class))).thenReturn(Result.success(QuerySpec.none()));
         when(service.search(any())).thenReturn(ServiceResult.success(List.of(profile("dsp2025_1"))));
 
         baseRequest().contentType(JSON).body(Json.createObjectBuilder().add(TYPE, "QuerySpec").build())
                 .post("/dataspaceprofiles/request")
                 .then().statusCode(200).contentType(JSON).body("size()", is(1));
+    }
+
+    @Test
+    void query_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(service.search(any())).thenReturn(ServiceResult.success(List.of()));
+
+        baseRequest().contentType(JSON)
+                .post("/dataspaceprofiles/request")
+                .then().statusCode(200).contentType(JSON).body("size()", is(0));
+
+        verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
     }
 
     @Test

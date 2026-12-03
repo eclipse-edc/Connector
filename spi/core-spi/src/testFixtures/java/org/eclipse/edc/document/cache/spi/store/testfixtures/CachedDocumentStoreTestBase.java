@@ -142,7 +142,7 @@ public abstract class CachedDocumentStoreTestBase {
     void findAll() {
         IntStream.range(0, 5).forEach(i -> getStore().create(createContext(randomId(), "https://example.com/context-" + i + ".jsonld")));
 
-        var result = getStore().findAll(QuerySpec.max()).toList();
+        var result = getStore().findAll(QuerySpec.none()).toList();
 
         assertThat(result).hasSize(5);
     }

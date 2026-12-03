@@ -100,7 +100,7 @@ public class CachedDocumentApiV5EndToEndTest {
         void teardown(ParticipantContextService participantContextService, CachedDocumentStore store) {
             participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
-            store.findAll(QuerySpec.max()).forEach(ctx -> store.delete(ctx.getId()));
+            store.findAll(QuerySpec.none()).forEach(ctx -> store.delete(ctx.getId()));
         }
 
         @Test

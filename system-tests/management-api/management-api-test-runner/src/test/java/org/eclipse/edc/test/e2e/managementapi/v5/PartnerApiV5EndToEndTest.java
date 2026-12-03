@@ -76,8 +76,8 @@ public class PartnerApiV5EndToEndTest {
 
         @AfterEach
         void teardown(ParticipantContextService participantContextService, PartnerStore partnerStore, PartnerGroupStore groupStore) {
-            partnerStore.query(QuerySpec.max()).forEach(p -> partnerStore.deleteById(p.getParticipantContextId(), p.getId()));
-            groupStore.query(QuerySpec.max()).forEach(g -> groupStore.deleteById(g.getParticipantContextId(), g.getId()));
+            partnerStore.query(QuerySpec.none()).forEach(p -> partnerStore.deleteById(p.getParticipantContextId(), p.getId()));
+            groupStore.query(QuerySpec.none()).forEach(g -> groupStore.deleteById(g.getParticipantContextId(), g.getId()));
             participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
             participantContextService.deleteParticipantContext(OTHER_PARTICIPANT_CONTEXT_ID).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
         }

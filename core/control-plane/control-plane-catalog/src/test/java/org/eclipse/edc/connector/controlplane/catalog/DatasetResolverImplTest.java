@@ -259,7 +259,7 @@ class DatasetResolverImplTest {
             when(assetIndex.queryAssets(isA(QuerySpec.class))).thenAnswer(i -> assets.stream());
 
             assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
-                    assertThatThrownBy(() -> datasetResolver.query(createParticipantContext(), createParticipantAgent(), QuerySpec.max(), "protocol").toList())
+                    assertThatThrownBy(() -> datasetResolver.query(createParticipantContext(), createParticipantAgent(), QuerySpec.none(), "protocol").toList())
                             .isInstanceOf(EdcException.class)
                             .hasMessageContaining("asset-" + (DatasetResolverImpl.ASSET_CHUNK_SIZE - 1)));
         }

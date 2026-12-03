@@ -35,7 +35,7 @@ public abstract class CelExpressionStoreTestBase {
         var expr = celExpression("expr1");
         var result = getStore().create(expr);
         assertThat(result).isSucceeded();
-        var expressions = getStore().query(QuerySpec.max());
+        var expressions = getStore().query(QuerySpec.none());
         assertThat(expressions).usingRecursiveFieldByFieldElementComparator().containsExactly(expr);
     }
 
@@ -133,7 +133,7 @@ public abstract class CelExpressionStoreTestBase {
         var updateRes = getStore().update(newExpr);
         assertThat(updateRes).isSucceeded();
 
-        assertThat(getStore().query(QuerySpec.max()))
+        assertThat(getStore().query(QuerySpec.none()))
                 .usingRecursiveFieldByFieldElementComparator()
                 .containsExactly(newExpr);
     }
@@ -146,7 +146,7 @@ public abstract class CelExpressionStoreTestBase {
 
         assertThat(getStore().create(expr)).isSucceeded();
 
-        assertThat(getStore().query(QuerySpec.max())).singleElement()
+        assertThat(getStore().query(QuerySpec.none())).singleElement()
                 .extracting(CelExpression::getSupportedOperators)
                 .isEqualTo(Set.of(Operator.EQ, Operator.IS_PART_OF));
     }
@@ -160,7 +160,7 @@ public abstract class CelExpressionStoreTestBase {
                 .build();
         assertThat(getStore().update(newExpr)).isSucceeded();
 
-        assertThat(getStore().query(QuerySpec.max())).singleElement()
+        assertThat(getStore().query(QuerySpec.none())).singleElement()
                 .extracting(CelExpression::getSupportedOperators)
                 .isEqualTo(Set.of(Operator.NEQ));
     }
