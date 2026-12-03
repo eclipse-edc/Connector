@@ -14,6 +14,7 @@
 
 package org.eclipse.edc.policy.cel.function;
 
+import org.eclipse.edc.policy.cel.engine.CelExtensionLibraries;
 import org.eclipse.edc.spi.EdcException;
 
 import java.util.List;
@@ -30,6 +31,10 @@ public class CelFunctionRegistryImpl implements CelFunctionRegistry {
         if (sealed.get()) {
             throw new EdcException("Cannot register CEL function '%s': the CEL environment has already been built. "
                     .formatted(function.name()) + "Functions must be registered during extension initialization.");
+        }
+        if (CelExtensionLibraries.functionNames().contains(function.name())) {
+            throw new EdcException("Cannot register CEL function '%s': the name is reserved by the CEL extension libraries."
+                    .formatted(function.name()));
         }
         functions.add(function);
     }
