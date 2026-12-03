@@ -67,10 +67,14 @@ public interface ParticipantContextService {
     ServiceResult<ParticipantContext> getParticipantContext(String participantContextId);
 
     /**
-     * Deletes a ParticipantContext by its ID.
+     * Deletes a ParticipantContext by its ID, whatever its state. The data of the ParticipantContext is not deleted:
+     * the deletion is rejected with a conflict when one of the registered
+     * {@link org.eclipse.edc.participantcontext.spi.check.ParticipantResourceCheck}s finds data left, unless the checks
+     * are disabled. A {@link org.eclipse.edc.participantcontext.spi.event.ParticipantContextDeleted} event is published
+     * once it is deleted.
      *
      * @param participantContextId The ID of the ParticipantContext to delete.
-     * @return The deleted ParticipantContext or a failure if not found.
+     * @return success, a not found failure, or a conflict failure listing the kinds of data that are left.
      */
     ServiceResult<Void> deleteParticipantContext(String participantContextId);
 

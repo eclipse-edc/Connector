@@ -16,6 +16,7 @@ package org.eclipse.edc.participantcontext.connector.config.store;
 
 import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
 import org.eclipse.edc.participantcontext.spi.config.store.ParticipantContextConfigStore;
+import org.eclipse.edc.spi.result.StoreResult;
 import org.jetbrains.annotations.Nullable;
 
 public class SingleParticipantContextConfigStore implements ParticipantContextConfigStore {
@@ -33,6 +34,11 @@ public class SingleParticipantContextConfigStore implements ParticipantContextCo
 
     @Override
     public ParticipantContextConfiguration merge(ParticipantContextConfiguration patch) {
+        throw new UnsupportedOperationException("SingleParticipantContextConfigStore is read-only");
+    }
+
+    @Override
+    public StoreResult<Void> delete(String participantContextId) {
         throw new UnsupportedOperationException("SingleParticipantContextConfigStore is read-only");
     }
 

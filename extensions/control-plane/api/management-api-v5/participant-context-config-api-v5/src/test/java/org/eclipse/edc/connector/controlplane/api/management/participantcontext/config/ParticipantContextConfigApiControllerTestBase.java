@@ -243,4 +243,29 @@ public abstract class ParticipantContextConfigApiControllerTestBase extends Rest
         }
     }
 
+    @Nested
+    class Delete {
+        @Test
+        void delete() {
+            when(service.delete(any())).thenReturn(ServiceResult.success());
+
+            baseRequest()
+                    .delete("/participants/id/config")
+                    .then()
+                    .statusCode(204);
+            verify(service).delete("id");
+        }
+
+        @Test
+        void delete_shouldReturnNotFound_whenNotFound() {
+            when(service.delete(any())).thenReturn(ServiceResult.notFound("not found"));
+
+            baseRequest()
+                    .delete("/participants/id/config")
+                    .then()
+                    .statusCode(404)
+                    .contentType(JSON);
+        }
+    }
+
 }

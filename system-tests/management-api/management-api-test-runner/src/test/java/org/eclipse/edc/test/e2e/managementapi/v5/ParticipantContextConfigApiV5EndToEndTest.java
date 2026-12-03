@@ -25,6 +25,7 @@ import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextCon
 import org.eclipse.edc.participantcontext.spi.config.service.ParticipantContextConfigService;
 import org.eclipse.edc.participantcontext.spi.config.store.ParticipantContextConfigStore;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
 import org.eclipse.edc.test.e2e.managementapi.Runtimes;
@@ -54,9 +55,9 @@ public class ParticipantContextConfigApiV5EndToEndTest {
     abstract static class Tests {
 
         @AfterEach
-        void tearDown(ParticipantContextService pcService) {
+        void tearDown(ParticipantContextService pcService, ParticipantContextStore participantContextStore) {
             pcService.search(QuerySpec.none()).getContent()
-                    .forEach(pc -> pcService.deleteParticipantContext(pc.getId()).getContent());
+                    .forEach(pc -> participantContextStore.deleteById(pc.getId()).getContent());
 
         }
 

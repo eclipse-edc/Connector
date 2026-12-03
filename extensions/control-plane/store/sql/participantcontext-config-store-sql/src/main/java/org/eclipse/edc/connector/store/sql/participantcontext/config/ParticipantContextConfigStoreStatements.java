@@ -67,4 +67,6 @@ public interface ParticipantContextConfigStoreStatements extends SqlStatements {
      */
     String getUpdateEntriesTemplate();
 
+    String getDeleteTemplate();
+
 }

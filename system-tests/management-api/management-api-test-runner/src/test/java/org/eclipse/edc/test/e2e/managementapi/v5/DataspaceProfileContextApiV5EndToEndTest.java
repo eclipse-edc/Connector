@@ -23,6 +23,7 @@ import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
@@ -51,9 +52,9 @@ public class DataspaceProfileContextApiV5EndToEndTest {
     abstract static class Tests {
 
         @AfterEach
-        void tearDown(ParticipantContextService pcService) {
+        void tearDown(ParticipantContextService pcService, ParticipantContextStore participantContextStore) {
             pcService.search(QuerySpec.none()).getContent()
-                    .forEach(pc -> pcService.deleteParticipantContext(pc.getId()).getContent());
+                    .forEach(pc -> participantContextStore.deleteById(pc.getId()).getContent());
 
         }
 

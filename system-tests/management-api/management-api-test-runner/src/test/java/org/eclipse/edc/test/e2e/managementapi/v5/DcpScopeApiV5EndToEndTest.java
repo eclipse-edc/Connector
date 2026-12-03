@@ -23,6 +23,7 @@ import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
@@ -69,12 +70,12 @@ public class DcpScopeApiV5EndToEndTest {
     abstract static class Tests {
 
         @AfterEach
-        void tearDown(DcpScopeRegistry registry, ParticipantContextService participantContextService) {
+        void tearDown(DcpScopeRegistry registry, ParticipantContextService participantContextService, ParticipantContextStore participantContextStore) {
             var list = participantContextService.search(QuerySpec.none())
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             for (var p : list) {
-                participantContextService.deleteParticipantContext(p.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
+                participantContextStore.deleteById(p.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
             }
             registry.query(QuerySpec.none()).getContent()
                     .forEach(scope -> registry.remove(scope.getId()).getContent());

@@ -15,12 +15,15 @@
 package org.eclipse.edc.participantcontext.spi.config.store;
 
 import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
+import org.eclipse.edc.spi.result.StoreResult;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Store for participant context configurations.
  */
 public interface ParticipantContextConfigStore {
+
+    String NOT_FOUND_TEMPLATE = "No configuration found for participant context with id %s";
 
     /**
      * Saves the configuration for a given participant context.
@@ -54,4 +57,12 @@ public interface ParticipantContextConfigStore {
      */
     @Nullable
     ParticipantContextConfiguration get(String participantContextId);
+
+    /**
+     * Deletes the configuration of a given participant context.
+     *
+     * @param participantContextId the participant context identifier
+     * @return success, or a not found failure if there is no configuration for the participant context
+     */
+    StoreResult<Void> delete(String participantContextId);
 }

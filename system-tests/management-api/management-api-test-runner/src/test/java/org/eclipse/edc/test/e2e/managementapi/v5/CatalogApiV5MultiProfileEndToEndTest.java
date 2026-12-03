@@ -31,6 +31,7 @@ import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
 import org.eclipse.edc.participantcontext.spi.config.store.ParticipantContextConfigStore;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContextState;
 import org.eclipse.edc.policy.engine.spi.AtomicConstraintRuleFunction;
@@ -90,12 +91,12 @@ public class CatalogApiV5MultiProfileEndToEndTest {
         }
 
         @AfterEach
-        void teardown(ParticipantContextService participantContextService) {
+        void teardown(ParticipantContextService participantContextService, ParticipantContextStore participantContextStore) {
             var list = participantContextService.search(QuerySpec.none())
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             for (var p : list) {
-                participantContextService.deleteParticipantContext(p.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
+                participantContextStore.deleteById(p.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
             }
         }
 

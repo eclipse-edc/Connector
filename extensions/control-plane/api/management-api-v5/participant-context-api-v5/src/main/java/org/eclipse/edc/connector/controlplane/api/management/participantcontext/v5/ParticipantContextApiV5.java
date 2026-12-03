@@ -76,7 +76,8 @@ public interface ParticipantContextApiV5 {
     )
     void updateParticipantV5(String id, JsonObject manifest);
 
-    @Operation(description = "Delete a ParticipantContext.",
+    @Operation(description = "Delete a ParticipantContext. Its data is not deleted: the deletion is rejected while the ParticipantContext " +
+            "still has data, e.g. its config, assets, contract agreements or transfer processes.",
             responses = {
                     @ApiResponse(responseCode = "204", description = "The ParticipantContext was deleted successfully"),
                     @ApiResponse(responseCode = "400", description = "Request body was malformed, or the request could not be processed",
@@ -84,6 +85,8 @@ public interface ParticipantContextApiV5 {
                     @ApiResponse(responseCode = "401", description = "The request could not be completed, because either the authentication was missing or was not valid.",
                             content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json")),
                     @ApiResponse(responseCode = "404", description = "A ParticipantContext with the given ID does not exist.",
+                            content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json")),
+                    @ApiResponse(responseCode = "409", description = "The ParticipantContext still has data. The error lists the kinds of data that are left.",
                             content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json"))
             }
     )

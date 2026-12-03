@@ -143,4 +143,25 @@ public class SingleParticipantContextConfigStoreTest extends ParticipantContextC
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
+    // SingleParticipantContextConfigStore is read-only
+    @Override
+    @Disabled
+    protected void delete_shouldRemoveTheConfiguration() {
+        super.delete_shouldRemoveTheConfiguration();
+    }
+
+    // SingleParticipantContextConfigStore is read-only
+    @Override
+    @Disabled
+    protected void delete_whenNotFound() {
+        super.delete_whenNotFound();
+    }
+
+    @Test
+    void delete_unsupported() {
+
+        assertThatThrownBy(() -> getStore().delete(PARTICIPANT_CONTEXT_ID))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
 }

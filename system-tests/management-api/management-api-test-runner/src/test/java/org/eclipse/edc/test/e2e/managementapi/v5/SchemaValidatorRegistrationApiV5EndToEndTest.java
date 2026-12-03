@@ -28,6 +28,7 @@ import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.participantcontext.spi.service.ParticipantContextService;
+import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
 import org.eclipse.edc.test.e2e.managementapi.Runtimes;
@@ -102,8 +103,8 @@ public class SchemaValidatorRegistrationApiV5EndToEndTest {
         }
 
         @AfterEach
-        void teardown(ParticipantContextService participantContextService, SchemaValidatorRegistrationStore store, CachedDocumentStore cachedDocumentStore) {
-            participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
+        void teardown(SchemaValidatorRegistrationStore store, CachedDocumentStore cachedDocumentStore, ParticipantContextStore participantContextStore) {
+            participantContextStore.deleteById(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
             store.findAll(QuerySpec.none()).forEach(r -> store.delete(r.getId()));
             cachedDocumentStore.findAll(QuerySpec.none()).forEach(d -> cachedDocumentStore.delete(d.getId()));
