@@ -26,12 +26,14 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.AuthorizationProfile;
 import org.eclipse.edc.iam.oauth2.spi.client.Oauth2Client;
+import org.eclipse.edc.iam.oauth2.spi.client.SharedSecretOauth2CredentialsRequest;
 import org.eclipse.edc.keys.spi.KeyParserRegistry;
 import org.eclipse.edc.security.token.jwt.CryptoConverter;
 import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.Result;
+import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.eclipse.edc.token.spi.TokenValidationRulesRegistry;
 import org.eclipse.edc.token.spi.TokenValidationService;
@@ -53,12 +55,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class Oauth2CredentialsSignalingAuthorizationTest {
@@ -68,8 +72,9 @@ class Oauth2CredentialsSignalingAuthorizationTest {
     private final TokenValidationRulesRegistry tokenValidationRulesRegistry = mock();
     private final KeyParserRegistry keyParserRegistry = mock();
     private final Monitor monitor = mock();
+    private final Vault vault = mock();
     private final Oauth2CredentialsSignalingAuthorization authorization = new Oauth2CredentialsSignalingAuthorization(
-            oauth2Client, tokenValidationService, tokenValidationRulesRegistry, keyParserRegistry, monitor);
+            oauth2Client, tokenValidationService, tokenValidationRulesRegistry, keyParserRegistry, monitor, vault);
 
     @Test
     void getType_shouldReturnOauth2ClientCredentials() {
@@ -334,6 +339,114 @@ class Oauth2CredentialsSignalingAuthorizationTest {
 
             assertThat(result.succeeded()).isTrue();
             verify(monitor, never()).warning(anyString());
+        }
+    }
+
+    @Nested
+    class ClientSecretInVault {
+
+        private static final String ALIAS = "dataplane-dp-id-oauth2-client-secret";
+
+        @Test
+        void prepare_shouldStoreSecretInVaultAndReplaceItWithAlias() {
+            when(vault.storeSecret(any(), any(), any())).thenReturn(Result.success());
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of(
+                    "tokenEndpoint", "https://auth.example.com/token",
+                    "clientId", "my-client-id",
+                    "clientSecret", "my-client-secret"));
+
+            var result = authorization.prepare("pc-id", "dp-id", profile);
+
+            assertThat(result.succeeded()).isTrue();
+            assertThat(result.getContent().type()).isEqualTo("oauth2_client_credentials");
+            assertThat(result.getContent().properties())
+                    .doesNotContainKey("clientSecret")
+                    .containsEntry("clientSecretAlias", ALIAS)
+                    .containsEntry("clientId", "my-client-id")
+                    .containsEntry("tokenEndpoint", "https://auth.example.com/token");
+            verify(vault).storeSecret("pc-id", ALIAS, "my-client-secret");
+        }
+
+        @Test
+        void prepare_shouldFail_whenVaultFails() {
+            when(vault.storeSecret(any(), any(), any())).thenReturn(Result.failure("vault not available"));
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of("clientSecret", "my-client-secret"));
+
+            var result = authorization.prepare("pc-id", "dp-id", profile);
+
+            assertThat(result.failed()).isTrue();
+        }
+
+        @Test
+        void prepare_shouldReturnProfile_whenNoClientSecret() {
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of("clientId", "my-client-id"));
+
+            var result = authorization.prepare("pc-id", "dp-id", profile);
+
+            assertThat(result.succeeded()).isTrue();
+            assertThat(result.getContent()).isSameAs(profile);
+            verifyNoInteractions(vault);
+        }
+
+        @Test
+        void validate_shouldFail_whenRegistrationContainsAlias() {
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of("clientSecretAlias", "other-secret", "jwksUri", "https://jwks"));
+
+            var result = authorization.validate("dp-id", profile);
+
+            assertThat(result.failed()).isTrue();
+            assertThat(result.getFailureDetail()).contains("'clientSecretAlias' property is not permitted");
+        }
+
+        @Test
+        void evaluate_shouldResolveSecretFromVaultPartition() {
+            when(vault.resolveSecret("pc-id", ALIAS)).thenReturn("my-client-secret");
+            when(oauth2Client.requestToken(any())).thenReturn(Result.success(TokenRepresentation.Builder.newInstance().token("token").build()));
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of(
+                    "tokenEndpoint", "https://auth.example.com/token",
+                    "clientId", "my-client-id",
+                    "clientSecretAlias", ALIAS));
+
+            var result = authorization.evaluate("pc-id", profile);
+
+            assertThat(result.succeeded()).isTrue();
+            assertThat(result.getContent().value()).isEqualTo("Bearer token");
+            verify(oauth2Client).requestToken(argThat(request -> request instanceof SharedSecretOauth2CredentialsRequest shared &&
+                    "my-client-secret".equals(shared.getClientSecret())));
+        }
+
+        @Test
+        void evaluate_shouldFail_whenSecretNotInVault() {
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of("clientSecretAlias", ALIAS));
+
+            var result = authorization.evaluate("pc-id", profile);
+
+            assertThat(result.failed()).isTrue();
+            assertThat(result.getFailureDetail()).contains(ALIAS);
+            verifyNoInteractions(oauth2Client);
+        }
+
+        @Test
+        void evaluate_shouldUseSecretOfProfile_whenStoredByEarlierVersion() {
+            when(oauth2Client.requestToken(any())).thenReturn(Result.success(TokenRepresentation.Builder.newInstance().token("token").build()));
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of(
+                    "tokenEndpoint", "https://auth.example.com/token", "clientId", "my-client-id", "clientSecret", "my-client-secret"));
+
+            var result = authorization.evaluate("pc-id", profile);
+
+            assertThat(result.succeeded()).isTrue();
+            verifyNoInteractions(vault);
+        }
+
+        @Test
+        void release_shouldDeleteSecretFromVault() {
+            when(vault.deleteSecret(any(), any())).thenReturn(Result.success());
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of("clientSecretAlias", ALIAS));
+
+            var result = authorization.release("pc-id", "dp-id", profile);
+
+            assertThat(result.succeeded()).isTrue();
+            verify(vault).deleteSecret("pc-id", ALIAS);
         }
     }
 

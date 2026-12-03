@@ -48,6 +48,8 @@ import static org.eclipse.edc.http.client.testfixtures.HttpTestUtils.testHttpCli
 import static org.eclipse.edc.spi.response.ResponseStatus.ERROR_RETRY;
 import static org.eclipse.edc.spi.response.ResponseStatus.FATAL_ERROR;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -83,7 +85,7 @@ class DataPlaneSignalingClientTest {
             var profile = new AuthorizationProfile("oauth2", Map.of());
             var authorization = mock(SignalingAuthorization.class);
             when(authorizationRegistry.findByType("oauth2")).thenReturn(authorization);
-            when(authorization.evaluate(profile)).thenReturn(Result.success(new Header("Authorization", "Bearer my-token")));
+            when(authorization.evaluate(any(), eq(profile))).thenReturn(Result.success(new Header("Authorization", "Bearer my-token")));
             var message = DataFlowTerminateMessage.Builder.newInstance().messageId(UUID.randomUUID().toString()).build();
 
             var result = createClient(dataPlane(profile)).terminate("flow-id", message);
@@ -111,7 +113,7 @@ class DataPlaneSignalingClientTest {
             var profile = new AuthorizationProfile("oauth2", Map.of());
             var authorization = mock(SignalingAuthorization.class);
             when(authorizationRegistry.findByType("oauth2")).thenReturn(authorization);
-            when(authorization.evaluate(profile)).thenReturn(Result.failure("token endpoint unreachable"));
+            when(authorization.evaluate(any(), eq(profile))).thenReturn(Result.failure("token endpoint unreachable"));
             var message = DataFlowTerminateMessage.Builder.newInstance().messageId(UUID.randomUUID().toString()).build();
 
             var result = createClient(dataPlane(profile)).terminate("flow-id", message);
@@ -127,7 +129,7 @@ class DataPlaneSignalingClientTest {
             var profile = new AuthorizationProfile("oauth2", Map.of());
             var authorization = mock(SignalingAuthorization.class);
             when(authorizationRegistry.findByType("oauth2")).thenReturn(authorization);
-            when(authorization.evaluate(profile)).thenReturn(Result.retryableFailure("token endpoint unreachable"));
+            when(authorization.evaluate(any(), eq(profile))).thenReturn(Result.retryableFailure("token endpoint unreachable"));
             var message = DataFlowTerminateMessage.Builder.newInstance().messageId(UUID.randomUUID().toString()).build();
 
             var result = createClient(dataPlane(profile)).terminate("flow-id", message);
