@@ -16,10 +16,11 @@ package org.eclipse.edc.signaling.port.api.management;
 
 import io.restassured.http.ContentType;
 import org.eclipse.edc.connector.controlplane.dataplane.spi.DataPlaneSelectorService;
+import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.DataPlaneInstance;
 import org.eclipse.edc.participantcontext.single.spi.SingleParticipantContextSupplier;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.signaling.domain.DataPlaneRegistrationMessage;
-import org.eclipse.edc.signaling.logic.authorization.AuthorizationProfileValidator;
+import org.eclipse.edc.signaling.logic.authorization.AuthorizationProfileHandler;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.web.jersey.testfixtures.RestControllerTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,19 +41,19 @@ import static org.mockito.Mockito.when;
 class DataPlaneRegistrationApiV4ControllerTest extends RestControllerTestBase {
 
     private final DataPlaneSelectorService dataPlaneSelectorService = mock();
-    private final AuthorizationProfileValidator authorizationProfileValidator = mock();
+    private final AuthorizationProfileHandler authorizationProfileHandler = mock();
 
     private final SingleParticipantContextSupplier participantContextSupplier = () ->
             ServiceResult.success(ParticipantContext.Builder.newInstance().id("participant-context-id").identity("identity").build());
 
     @Override
     protected Object controller() {
-        return new DataPlaneRegistrationApiV4Controller(dataPlaneSelectorService, participantContextSupplier, authorizationProfileValidator);
+        return new DataPlaneRegistrationApiV4Controller(dataPlaneSelectorService, participantContextSupplier, authorizationProfileHandler);
     }
 
     @BeforeEach
     void setUp() {
-        when(authorizationProfileValidator.validate(any())).thenReturn(ServiceResult.success());
+        when(authorizationProfileHandler.prepare(any())).thenAnswer(i -> ServiceResult.success(i.getArgument(0)));
     }
 
     @Nested
@@ -120,7 +121,7 @@ class DataPlaneRegistrationApiV4ControllerTest extends RestControllerTestBase {
 
         @Test
         void shouldReturnBadRequest_whenAuthorizationProfileInvalid() {
-            when(authorizationProfileValidator.validate(any())).thenReturn(ServiceResult.badRequest("invalid profile"));
+            when(authorizationProfileHandler.prepare(any())).thenReturn(ServiceResult.badRequest("invalid profile"));
             var message = new DataPlaneRegistrationMessage("dp-id", "http://dataplane/endpoint", Set.of(), Set.of(),
                     Map.of("type", "unknown"));
 
@@ -142,6 +143,8 @@ class DataPlaneRegistrationApiV4ControllerTest extends RestControllerTestBase {
 
         @Test
         void shouldDeleteDataPlane() {
+            var instance = DataPlaneInstance.Builder.newInstance().id("dp-id").url("http://any").participantContextId("participant-context-id").build();
+            when(dataPlaneSelectorService.findById(any(), any())).thenReturn(ServiceResult.success(instance));
             when(dataPlaneSelectorService.delete(any(), any())).thenReturn(ServiceResult.success());
 
             given()
@@ -153,11 +156,12 @@ class DataPlaneRegistrationApiV4ControllerTest extends RestControllerTestBase {
                     .statusCode(200);
 
             verify(dataPlaneSelectorService).delete("participant-context-id", "dp-id");
+            verify(authorizationProfileHandler).release(instance);
         }
 
         @Test
         void shouldReturnNotFound_whenDataPlaneDoesNotExist() {
-            when(dataPlaneSelectorService.delete(any(), any())).thenReturn(ServiceResult.notFound("not found"));
+            when(dataPlaneSelectorService.findById(any(), any())).thenReturn(ServiceResult.notFound("not found"));
 
             given()
                     .port(port)

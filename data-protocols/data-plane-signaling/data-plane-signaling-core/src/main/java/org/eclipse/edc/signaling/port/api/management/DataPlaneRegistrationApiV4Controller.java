@@ -26,7 +26,7 @@ import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.Authorizati
 import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.DataPlaneInstance;
 import org.eclipse.edc.participantcontext.single.spi.SingleParticipantContextSupplier;
 import org.eclipse.edc.signaling.domain.DataPlaneRegistrationMessage;
-import org.eclipse.edc.signaling.logic.authorization.AuthorizationProfileValidator;
+import org.eclipse.edc.signaling.logic.authorization.AuthorizationProfileHandler;
 
 import java.util.Map;
 
@@ -40,13 +40,13 @@ public class DataPlaneRegistrationApiV4Controller implements DataPlaneRegistrati
 
     private final DataPlaneSelectorService dataPlaneSelectorService;
     private final SingleParticipantContextSupplier participantContextSupplier;
-    private final AuthorizationProfileValidator authorizationProfileValidator;
+    private final AuthorizationProfileHandler authorizationProfileHandler;
 
     public DataPlaneRegistrationApiV4Controller(DataPlaneSelectorService dataPlaneSelectorService, SingleParticipantContextSupplier participantContextSupplier,
-                                                AuthorizationProfileValidator authorizationProfileValidator) {
+                                                AuthorizationProfileHandler authorizationProfileHandler) {
         this.dataPlaneSelectorService = dataPlaneSelectorService;
         this.participantContextSupplier = participantContextSupplier;
-        this.authorizationProfileValidator = authorizationProfileValidator;
+        this.authorizationProfileHandler = authorizationProfileHandler;
     }
 
     @PUT
@@ -60,8 +60,8 @@ public class DataPlaneRegistrationApiV4Controller implements DataPlaneRegistrati
                         .participantContextId(participantContext.getId())
                         .labels(registration.labels())
                         .build())
-                .compose(instance -> authorizationProfileValidator.validate(instance)
-                        .compose(v -> dataPlaneSelectorService.register(instance)))
+                .compose(instance -> authorizationProfileHandler.prepare(instance)
+                        .compose(dataPlaneSelectorService::register))
                 .orElseThrow(it -> mapToException(it, DataPlaneInstance.class, registration.dataplaneId()));
 
         return Response.ok().build();
@@ -72,7 +72,9 @@ public class DataPlaneRegistrationApiV4Controller implements DataPlaneRegistrati
     @Override
     public Response delete(@PathParam("dataplaneId") String dataplaneId) {
         participantContextSupplier.get()
-                .compose(participantContext -> dataPlaneSelectorService.delete(participantContext.getId(), dataplaneId))
+                .compose(participantContext -> dataPlaneSelectorService.findById(participantContext.getId(), dataplaneId))
+                .compose(instance -> dataPlaneSelectorService.delete(instance.getParticipantContextId(), dataplaneId)
+                        .onSuccess(v -> authorizationProfileHandler.release(instance)))
                 .orElseThrow(it -> mapToException(it, DataPlaneInstance.class, dataplaneId));
 
         return Response.ok().build();

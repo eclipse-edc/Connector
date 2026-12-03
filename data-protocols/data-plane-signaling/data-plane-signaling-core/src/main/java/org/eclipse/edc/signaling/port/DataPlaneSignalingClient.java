@@ -162,7 +162,7 @@ public class DataPlaneSignalingClient {
         }
 
         return authorization
-                .evaluate(authorizationProfile)
+                .evaluate(dataPlane.getParticipantContextId(), authorizationProfile)
                 .map(header -> requestBuilder.addHeader(header.key(), header.value()));
     }
 

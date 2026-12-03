@@ -30,7 +30,7 @@ import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.Authorizati
 import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.DataPlaneInstance;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.signaling.domain.DataPlaneRegistrationMessage;
-import org.eclipse.edc.signaling.logic.authorization.AuthorizationProfileValidator;
+import org.eclipse.edc.signaling.logic.authorization.AuthorizationProfileHandler;
 
 import java.util.Map;
 
@@ -44,13 +44,13 @@ public class DataPlaneRegistrationApiV5Controller implements DataPlaneRegistrati
 
     private final DataPlaneSelectorService dataPlaneSelectorService;
     private final AuthorizationService authorizationService;
-    private final AuthorizationProfileValidator authorizationProfileValidator;
+    private final AuthorizationProfileHandler authorizationProfileHandler;
 
     public DataPlaneRegistrationApiV5Controller(DataPlaneSelectorService dataPlaneSelectorService, AuthorizationService authorizationService,
-                                                AuthorizationProfileValidator authorizationProfileValidator) {
+                                                AuthorizationProfileHandler authorizationProfileHandler) {
         this.dataPlaneSelectorService = dataPlaneSelectorService;
         this.authorizationService = authorizationService;
-        this.authorizationProfileValidator = authorizationProfileValidator;
+        this.authorizationProfileHandler = authorizationProfileHandler;
     }
 
     @PUT
@@ -72,8 +72,8 @@ public class DataPlaneRegistrationApiV5Controller implements DataPlaneRegistrati
                 .labels(registration.labels())
                 .build();
 
-        authorizationProfileValidator.validate(dataplaneInstance)
-                .compose(v -> dataPlaneSelectorService.register(dataplaneInstance))
+        authorizationProfileHandler.prepare(dataplaneInstance)
+                .compose(dataPlaneSelectorService::register)
                 .orElseThrow(exceptionMapper(DataPlaneInstance.class, registration.dataplaneId()));
 
         return Response.ok().build();
@@ -90,7 +90,9 @@ public class DataPlaneRegistrationApiV5Controller implements DataPlaneRegistrati
         authorizationService.authorize(securityContext, participantContextId, dataplaneId, DataPlaneInstance.class)
                 .orElseThrow(exceptionMapper(DataPlaneInstance.class, dataplaneId));
 
-        dataPlaneSelectorService.delete(participantContextId, dataplaneId)
+        dataPlaneSelectorService.findById(participantContextId, dataplaneId)
+                .compose(instance -> dataPlaneSelectorService.delete(participantContextId, dataplaneId)
+                        .onSuccess(v -> authorizationProfileHandler.release(instance)))
                 .orElseThrow(exceptionMapper(DataPlaneInstance.class, dataplaneId));
 
         return Response.ok().build();

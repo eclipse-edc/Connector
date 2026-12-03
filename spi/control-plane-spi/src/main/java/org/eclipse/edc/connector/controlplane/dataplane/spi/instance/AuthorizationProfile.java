@@ -22,4 +22,13 @@ import java.util.Map;
  * @param type the type.
  * @param properties the properties.
  */
-public record AuthorizationProfile(String type, Map<String, Object> properties) { }
+public record AuthorizationProfile(String type, Map<String, Object> properties) {
+
+    /**
+     * Prints the property names only, as the values can contain secrets.
+     */
+    @Override
+    public String toString() {
+        return "AuthorizationProfile[type=%s, properties=%s]".formatted(type, properties == null ? null : properties.keySet());
+    }
+}

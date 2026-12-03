@@ -27,9 +27,11 @@ import org.eclipse.edc.signaling.spi.authorization.Header;
 import org.eclipse.edc.signaling.spi.authorization.SignalingAuthorization;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.Result;
+import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.token.spi.TokenValidationRulesRegistry;
 import org.eclipse.edc.token.spi.TokenValidationService;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -58,24 +60,31 @@ import java.util.function.Function;
  *   <li>{@code clientId} – client identifier</li>
  *   <li>{@code clientSecret} – shared secret for the client</li>
  * </ul>
+ *
+ * <p>When a data plane registers, the {@code clientSecret} is moved to the vault, in the partition of the data plane's
+ * participant context, and the stored profile only keeps its alias in {@code clientSecretAlias} (see {@link #prepare}).
  */
 public class Oauth2CredentialsSignalingAuthorization implements SignalingAuthorization {
 
+    static final String CLIENT_SECRET = "clientSecret";
+    static final String CLIENT_SECRET_ALIAS = "clientSecretAlias";
     private static final String BEARER = "Bearer ";
     private final Oauth2Client oauth2Client;
     private final TokenValidationService tokenValidationService;
     private final TokenValidationRulesRegistry tokenValidationRulesRegistry;
     private final KeyParserRegistry keyParserRegistry;
     private final Monitor monitor;
+    private final Vault vault;
 
     public Oauth2CredentialsSignalingAuthorization(Oauth2Client oauth2Client, TokenValidationService tokenValidationService,
                                                    TokenValidationRulesRegistry tokenValidationRulesRegistry,
-                                                   KeyParserRegistry keyParserRegistry, Monitor monitor) {
+                                                   KeyParserRegistry keyParserRegistry, Monitor monitor, Vault vault) {
         this.oauth2Client = oauth2Client;
         this.tokenValidationService = tokenValidationService;
         this.tokenValidationRulesRegistry = tokenValidationRulesRegistry;
         this.keyParserRegistry = keyParserRegistry;
         this.monitor = monitor;
+        this.vault = vault;
     }
 
     /**
@@ -145,16 +154,64 @@ public class Oauth2CredentialsSignalingAuthorization implements SignalingAuthori
      */
     @Override
     public Result<Header> evaluate(AuthorizationProfile profile) {
+        return evaluate(null, profile);
+    }
+
+    /**
+     * Obtains a token with the client credentials of the profile. The client secret is resolved from the vault partition
+     * of the participant context when the profile refers to it by {@code clientSecretAlias}, otherwise it is read from the
+     * profile, as stored by earlier versions.
+     */
+    @Override
+    public Result<Header> evaluate(String participantContextId, AuthorizationProfile profile) {
         var properties = profile.properties();
+        var clientSecret = resolveClientSecret(participantContextId, properties);
+        if (clientSecret.failed()) {
+            return clientSecret.mapFailure();
+        }
+
         var credentialsRequest = SharedSecretOauth2CredentialsRequest.Builder.newInstance()
                 .grantType("client_credentials")
                 .url((String) properties.get("tokenEndpoint"))
                 .clientId((String) properties.get("clientId"))
-                .clientSecret((String) properties.get("clientSecret"))
+                .clientSecret(clientSecret.getContent())
                 .build();
 
         return oauth2Client.requestToken(credentialsRequest)
                 .map(token -> new Header("Authorization", "Bearer " + token.getToken()));
+    }
+
+    /**
+     * Moves the {@code clientSecret} to the vault partition of the participant context, and returns the profile with its
+     * alias instead of the secret.
+     */
+    @Override
+    public Result<AuthorizationProfile> prepare(String participantContextId, String dataPlaneId, AuthorizationProfile authorizationProfile) {
+        var properties = authorizationProfile.properties();
+        if (properties == null || !(properties.get(CLIENT_SECRET) instanceof String clientSecret)) {
+            return Result.success(authorizationProfile);
+        }
+
+        var alias = clientSecretAlias(dataPlaneId);
+        return vault.storeSecret(participantContextId, alias, clientSecret)
+                .map(v -> {
+                    var stored = new HashMap<>(properties);
+                    stored.remove(CLIENT_SECRET);
+                    stored.put(CLIENT_SECRET_ALIAS, alias);
+                    return new AuthorizationProfile(authorizationProfile.type(), stored);
+                });
+    }
+
+    /**
+     * Deletes the client secret of the data plane from the vault.
+     */
+    @Override
+    public Result<Void> release(String participantContextId, String dataPlaneId, AuthorizationProfile authorizationProfile) {
+        var properties = authorizationProfile.properties();
+        if (properties == null || !(properties.get(CLIENT_SECRET_ALIAS) instanceof String alias)) {
+            return Result.success();
+        }
+        return vault.deleteSecret(participantContextId, alias);
     }
 
     /**
@@ -164,12 +221,28 @@ public class Oauth2CredentialsSignalingAuthorization implements SignalingAuthori
     @Override
     public Result<Void> validate(String dataPlaneId, AuthorizationProfile authorizationProfile) {
         var properties = authorizationProfile.properties() != null ? authorizationProfile.properties() : Map.<String, Object>of();
+        // the alias is set by the control plane itself, a registration must not refer to another secret of the vault
+        if (properties.containsKey(CLIENT_SECRET_ALIAS)) {
+            return Result.failure("The '%s' property is not permitted in a registration, use '%s'".formatted(CLIENT_SECRET_ALIAS, CLIENT_SECRET));
+        }
         if (properties.get("jwks") == null && properties.get("jwksUri") == null) {
             monitor.warning(("Data plane %s is registered with an '%s' authorization profile without 'jwks' or 'jwksUri': the signature " +
                     "of its tokens is not verified, so the signaling API must only be reachable by trusted clients")
                     .formatted(dataPlaneId, getType()));
         }
         return Result.success();
+    }
+
+    private Result<String> resolveClientSecret(String participantContextId, Map<String, Object> properties) {
+        if (properties.get(CLIENT_SECRET_ALIAS) instanceof String alias) {
+            var secret = vault.resolveSecret(participantContextId, alias);
+            return secret != null ? Result.success(secret) : Result.failure("The client secret '%s' could not be resolved from the vault".formatted(alias));
+        }
+        return Result.success((String) properties.get(CLIENT_SECRET));
+    }
+
+    private String clientSecretAlias(String dataPlaneId) {
+        return "dataplane-" + dataPlaneId + "-oauth2-client-secret";
     }
 
     private Result<PublicKeyResolver> buildPublicKeyResolver(Map<String, Object> properties) {
