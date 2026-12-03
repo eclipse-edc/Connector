@@ -134,10 +134,10 @@ class DcpScopeRegistryImplTest {
         when(store.query(any())).thenReturn(StoreResult.success(expected));
 
         var impl = new DcpScopeRegistryImpl(transactionContext, store);
-        var res = impl.query(QuerySpec.max());
+        var res = impl.query(QuerySpec.none());
 
         assertThat(res).isSucceeded().isEqualTo(expected);
-        verify(store).query(QuerySpec.max());
+        verify(store).query(QuerySpec.none());
     }
 
     @Test

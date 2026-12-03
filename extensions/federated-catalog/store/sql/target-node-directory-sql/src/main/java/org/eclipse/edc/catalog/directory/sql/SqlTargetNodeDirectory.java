@@ -45,7 +45,7 @@ public class SqlTargetNodeDirectory extends AbstractSqlStore implements TargetNo
     public List<TargetNode> getAll(String participantContextId) {
         return transactionContext.execute(() -> {
             try (var connection = getConnection()) {
-                var query = statements.createQuery(participantContextId, QuerySpec.max());
+                var query = statements.createQuery(participantContextId, QuerySpec.none());
                 return queryExecutor.query(connection, true, this::mapResultSet, query.getQueryAsString(), query.getParameters()).toList();
             } catch (SQLException e) {
                 throw new EdcPersistenceException(e);

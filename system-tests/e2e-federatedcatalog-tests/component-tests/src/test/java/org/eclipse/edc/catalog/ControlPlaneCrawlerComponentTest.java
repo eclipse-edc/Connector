@@ -267,9 +267,9 @@ public class ControlPlaneCrawlerComponentTest {
         directory.insert(otherNode);
 
         await().atMost(TEST_TIMEOUT).untilAsserted(() -> {
-            assertThat(cache.query(PARTICIPANT_CONTEXT_ID, QuerySpec.max())).hasSize(1)
+            assertThat(cache.query(PARTICIPANT_CONTEXT_ID, QuerySpec.none())).hasSize(1)
                     .allSatisfy(c -> assertThat(c.getProperties()).containsEntry(PROPERTY_ORIGINATOR, "http://node-default.com"));
-            assertThat(cache.query(otherParticipant, QuerySpec.max())).hasSize(1)
+            assertThat(cache.query(otherParticipant, QuerySpec.none())).hasSize(1)
                     .allSatisfy(c -> assertThat(c.getProperties()).containsEntry(PROPERTY_ORIGINATOR, "http://node-other.com"));
         });
     }

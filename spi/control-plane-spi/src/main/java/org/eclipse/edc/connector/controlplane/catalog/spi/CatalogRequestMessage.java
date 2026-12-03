@@ -88,7 +88,7 @@ public class CatalogRequestMessage extends ProtocolRemoteMessage {
         @Override
         public CatalogRequestMessage build() {
             if (message.querySpec == null) {
-                message.querySpec = QuerySpec.none();
+                message.querySpec = QuerySpec.firstPage();
             }
 
             return super.build();

@@ -170,6 +170,20 @@ class PartnerApiV5ControllerTest extends RestControllerTestBase {
     }
 
     @Test
+    void query_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(service.search(any())).thenReturn(ServiceResult.success(List.of()));
+
+        baseRequest()
+                .contentType(JSON)
+                .post("/partners/request")
+                .then()
+                .statusCode(200)
+                .body("size()", is(0));
+
+        verify(service).search(argThat(q -> q.getLimit() == 50 && q.getOffset() == 0));
+    }
+
+    @Test
     void update_shouldReturn204() {
         when(transformerRegistry.transform(any(JsonObject.class), eq(Partner.class))).thenReturn(Result.success(partner()));
         when(service.update(any())).thenReturn(ServiceResult.success(partner()));

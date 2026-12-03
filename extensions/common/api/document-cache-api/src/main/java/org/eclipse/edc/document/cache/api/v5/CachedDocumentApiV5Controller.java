@@ -58,7 +58,7 @@ public class CachedDocumentApiV5Controller implements CachedDocumentApiV5 {
     @RequiredScope("management-api:admin")
     @Override
     public JsonArray getAll() {
-        return service.search(QuerySpec.max())
+        return service.search(QuerySpec.none())
                 .orElseThrow(exceptionMapper(CachedDocument.class))
                 .stream()
                 .map(this::toJson)

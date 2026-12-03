@@ -50,7 +50,7 @@ class SqlQueryStatementTest {
         var t = new SqlQueryStatement(SELECT_STATEMENT, query(criterion), new TestMapping(), criterionToWhereClauseConverter);
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE edc_field_1 = ? LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsOnly("testid1", 50, 0);
+        assertThat(t.getParameters()).containsOnly("testid1", Integer.MAX_VALUE, 0);
         verify(criterionToWhereClauseConverter).convert(criterion);
     }
 
@@ -61,7 +61,7 @@ class SqlQueryStatementTest {
         var t = new SqlQueryStatement(SELECT_STATEMENT, query(criterion1, criterion1), new TestMapping(), criterionToWhereClauseConverter);
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE edc_field_1 = ? AND edc_field_1 = ? LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsExactlyInAnyOrder("testid1", "testid1", 50, 0);
+        assertThat(t.getParameters()).containsExactlyInAnyOrder("testid1", "testid1", Integer.MAX_VALUE, 0);
     }
 
     @Test
@@ -111,7 +111,7 @@ class SqlQueryStatementTest {
                 .addWhereClause(customSql, customParameter);
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE edc_field_1 = ? AND " + customSql + " LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsExactly("testid1", customParameter, 50, 0);
+        assertThat(t.getParameters()).containsExactly("testid1", customParameter, Integer.MAX_VALUE, 0);
     }
 
     @Test

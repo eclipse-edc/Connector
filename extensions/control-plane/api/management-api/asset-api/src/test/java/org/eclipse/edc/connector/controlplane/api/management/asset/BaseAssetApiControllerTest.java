@@ -138,6 +138,21 @@ public abstract class BaseAssetApiControllerTest extends RestControllerTestBase 
     }
 
     @Test
+    void requestAsset_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(service.search(any())).thenReturn(ServiceResult.success(List.of()));
+
+        baseRequest()
+                .contentType(JSON)
+                .post("/assets/request")
+                .then()
+                .log().ifError()
+                .statusCode(200)
+                .contentType(JSON)
+                .body("size()", is(0));
+        verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
+    }
+
+    @Test
     void requestAsset_shouldReturnBadRequest_whenQueryIsInvalid() {
         when(transformerRegistry.transform(any(JsonObject.class), eq(QuerySpec.class))).thenReturn(Result.success(QuerySpec.Builder.newInstance().build()));
         when(service.search(any())).thenReturn(ServiceResult.badRequest("test-message"));

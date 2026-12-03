@@ -47,6 +47,7 @@ import static org.eclipse.edc.spi.query.QuerySpec.EDC_QUERY_SPEC_TYPE_TERM;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
@@ -105,6 +106,20 @@ public abstract class BaseContractAgreementApiControllerTest extends RestControl
         verify(service).search(any(QuerySpec.class));
         verify(transformerRegistry, never()).transform(any(ContractAgreement.class), eq(JsonObject.class));
         verifyNoMoreInteractions(service, transformerRegistry);
+    }
+
+    @Test
+    void queryAllAgreements_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(service.search(any(QuerySpec.class))).thenReturn(ServiceResult.success(emptyList()));
+
+        baseRequest()
+                .contentType(JSON)
+                .post("/request")
+                .then()
+                .statusCode(200)
+                .body("size()", equalTo(0));
+
+        verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
     }
 
     @Test

@@ -99,7 +99,7 @@ public class TransferProcessApiV5Controller implements TransferProcessApiV5 {
 
         QuerySpec querySpec;
         if (querySpecJson == null) {
-            querySpec = QuerySpec.none();
+            querySpec = QuerySpec.firstPage();
         } else {
             querySpec = transformerRegistry.transform(querySpecJson, QuerySpec.class)
                     .orElseThrow(InvalidRequestException::new);

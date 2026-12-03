@@ -58,7 +58,7 @@ public class SchemaValidatorRegistrationApiV5Controller implements SchemaValidat
     @RequiredScope("management-api:admin")
     @Override
     public JsonArray getAll() {
-        return service.search(QuerySpec.max())
+        return service.search(QuerySpec.none())
                 .orElseThrow(exceptionMapper(SchemaValidatorRegistration.class))
                 .stream()
                 .map(this::toJson)

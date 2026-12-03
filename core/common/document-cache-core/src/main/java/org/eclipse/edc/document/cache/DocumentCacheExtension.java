@@ -109,7 +109,7 @@ public class DocumentCacheExtension implements ServiceExtension {
 
     private void syncAll() {
         transactionContext.execute(() -> {
-            try (var stream = store.findAll(QuerySpec.max())) {
+            try (var stream = store.findAll(QuerySpec.none())) {
                 stream.forEach(this::register);
             }
         });
@@ -128,7 +128,7 @@ public class DocumentCacheExtension implements ServiceExtension {
     private void refreshAlways() {
         try {
             var due = transactionContext.execute(() -> {
-                try (var stream = store.findAll(QuerySpec.max())) {
+                try (var stream = store.findAll(QuerySpec.none())) {
                     return stream
                             .filter(this::shouldFetch)
                             .map(CachedDocument::getId)

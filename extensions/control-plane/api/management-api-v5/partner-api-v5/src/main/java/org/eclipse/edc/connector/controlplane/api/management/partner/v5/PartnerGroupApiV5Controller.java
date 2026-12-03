@@ -78,7 +78,7 @@ public class PartnerGroupApiV5Controller implements PartnerGroupApiV5 {
                 .orElseThrow(exceptionMapper(ParticipantContext.class, participantContextId));
 
         var querySpec = querySpecJson == null
-                ? QuerySpec.Builder.newInstance().build()
+                ? QuerySpec.firstPage()
                 : transformerRegistry.transform(querySpecJson, QuerySpec.class).orElseThrow(InvalidRequestException::new);
 
         var query = querySpec.toBuilder().filter(filterByParticipantContextId(participantContextId)).build();

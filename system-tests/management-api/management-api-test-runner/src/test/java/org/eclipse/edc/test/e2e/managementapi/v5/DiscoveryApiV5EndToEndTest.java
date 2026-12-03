@@ -65,7 +65,7 @@ public class DiscoveryApiV5EndToEndTest {
 
         @AfterEach
         void teardown(ParticipantContextService participantContextService) {
-            var list = participantContextService.search(QuerySpec.max())
+            var list = participantContextService.search(QuerySpec.none())
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             for (var p : list) {

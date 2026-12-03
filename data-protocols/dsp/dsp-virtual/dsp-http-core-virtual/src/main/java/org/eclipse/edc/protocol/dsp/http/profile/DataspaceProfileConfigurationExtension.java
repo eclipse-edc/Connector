@@ -87,7 +87,7 @@ public class DataspaceProfileConfigurationExtension implements ServiceExtension 
                     .forEach(this::upsert);
 
             // populate the registry from the store
-            try (var stream = store.findAll(QuerySpec.max())) {
+            try (var stream = store.findAll(QuerySpec.none())) {
                 stream.map(mapper::toContext).forEach(profileRegistry::register);
             }
         });

@@ -63,7 +63,7 @@ public abstract class BaseContractAgreementApiV5Controller {
 
         QuerySpec querySpec;
         if (querySpecJson == null) {
-            querySpec = QuerySpec.Builder.newInstance().build();
+            querySpec = QuerySpec.firstPage();
         } else {
             validatorRegistry.validate(EDC_QUERY_SPEC_TYPE, querySpecJson).orElseThrow(ValidationFailureException::new);
 

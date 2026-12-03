@@ -76,4 +76,18 @@ class JsonObjectToQuerySpecTransformerTest {
         verify(context).transform(any(), eq(Criterion.class));
     }
 
+    @Test
+    void transform_shouldLimitToTheDefaultPageSize_whenThereIsNoLimit() {
+        var json = Json.createObjectBuilder()
+                .add(TYPE, EDC_QUERY_SPEC_TYPE)
+                .add(EDC_QUERY_SPEC_OFFSET, 10)
+                .build();
+
+        var result = transformer.transform(expand(json), context);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getOffset()).isEqualTo(10);
+        assertThat(result.getLimit()).isEqualTo(50);
+    }
+
 }

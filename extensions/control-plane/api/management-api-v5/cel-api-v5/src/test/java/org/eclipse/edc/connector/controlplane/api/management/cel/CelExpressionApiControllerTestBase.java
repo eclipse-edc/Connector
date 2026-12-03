@@ -244,6 +244,21 @@ public abstract class CelExpressionApiControllerTestBase extends RestControllerT
         }
 
         @Test
+        void query_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+            when(service.query(any())).thenReturn(ServiceResult.success(List.of()));
+
+            baseRequest()
+                    .contentType(JSON)
+                    .post("/celexpressions/request")
+                    .then()
+                    .log().ifError()
+                    .statusCode(200)
+                    .contentType(JSON)
+                    .body("size()", is(0));
+            verify(service).query(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
+        }
+
+        @Test
         void query_whenTransformFails() {
             when(service.findById(any())).thenReturn(ServiceResult.notFound("not found"));
             when(transformerRegistry.transform(any(JsonObject.class), eq(QuerySpec.class))).thenReturn(Result.failure("failure"));

@@ -52,7 +52,7 @@ public class DataspaceProfileContextApiV5EndToEndTest {
 
         @AfterEach
         void tearDown(ParticipantContextService pcService) {
-            pcService.search(QuerySpec.max()).getContent()
+            pcService.search(QuerySpec.none()).getContent()
                     .forEach(pc -> pcService.deleteParticipantContext(pc.getId()).getContent());
 
         }

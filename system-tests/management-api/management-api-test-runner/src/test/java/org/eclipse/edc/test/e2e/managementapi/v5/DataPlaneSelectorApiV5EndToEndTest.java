@@ -67,7 +67,7 @@ public class DataPlaneSelectorApiV5EndToEndTest {
 
         @AfterEach
         void teardown(ParticipantContextService participantContextService, DataPlaneSelectorService selectorService) {
-            selectorService.search(QuerySpec.max()).orElseThrow(f -> new AssertionError(f.getFailureDetail()))
+            selectorService.search(QuerySpec.none()).orElseThrow(f -> new AssertionError(f.getFailureDetail()))
                     .forEach(instance -> selectorService.delete(instance.getParticipantContextId(), instance.getId()));
             participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));

@@ -72,7 +72,7 @@ public abstract class ContractDefinitionStoreTestBase {
             var definition = createContractDefinition("id");
             getContractDefinitionStore().save(definition);
 
-            var definitions = getContractDefinitionStore().findAll(QuerySpec.max())
+            var definitions = getContractDefinitionStore().findAll(QuerySpec.none())
                     .collect(Collectors.toList());
 
             assertThat(definitions).hasSize(1);
@@ -88,7 +88,7 @@ public abstract class ContractDefinitionStoreTestBase {
             assertThat(saveResult.failed()).isTrue();
             assertThat(saveResult.reason()).isEqualTo(ALREADY_EXISTS);
 
-            var result = getContractDefinitionStore().findAll(QuerySpec.max());
+            var result = getContractDefinitionStore().findAll(QuerySpec.none());
 
             assertThat(result).hasSize(1).containsExactly(createContractDefinition("id", "policy", "contract"));
         }
@@ -105,7 +105,7 @@ public abstract class ContractDefinitionStoreTestBase {
             assertThat(saveResult).isSucceeded();
             assertThat(getContractDefinitionStore().findById(PARTICIPANT_CONTEXT_ID, "id")).isEqualTo(definition);
             assertThat(getContractDefinitionStore().findById(ANOTHER_PARTICIPANT_CONTEXT_ID, "id")).isEqualTo(otherDefinition);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).hasSize(2);
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).hasSize(2);
         }
 
         @Test
@@ -116,7 +116,7 @@ public abstract class ContractDefinitionStoreTestBase {
             getContractDefinitionStore().save(definition1);
             getContractDefinitionStore().save(definition2);
 
-            var definitions = getContractDefinitionStore().findAll(QuerySpec.max());
+            var definitions = getContractDefinitionStore().findAll(QuerySpec.none());
 
             assertThat(definitions).isNotNull().hasSize(2);
         }
@@ -127,7 +127,7 @@ public abstract class ContractDefinitionStoreTestBase {
             var definitionsCreated = createContractDefinitions(10);
             saveContractDefinitions(definitionsCreated);
 
-            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.max());
+            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.none());
 
             assertThat(definitionsRetrieved).hasSize(definitionsCreated.size());
         }
@@ -138,7 +138,7 @@ public abstract class ContractDefinitionStoreTestBase {
             saveContractDefinitions(createContractDefinitions(3));
             saveContractDefinitions(createContractDefinitions(10));
 
-            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.max());
+            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.none());
 
             assertThat(definitionsRetrieved).hasSize(10);
         }
@@ -150,7 +150,7 @@ public abstract class ContractDefinitionStoreTestBase {
             saveContractDefinitions(definitionsCreated);
             saveContractDefinitions(definitionsCreated);
 
-            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.max());
+            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.none());
 
             assertThat(definitionsRetrieved).isNotNull().hasSize(definitionsCreated.size());
         }
@@ -161,7 +161,7 @@ public abstract class ContractDefinitionStoreTestBase {
             var definition = createContractDefinition("id1", "policy", "contract", Map.of("key1", "value1", "key2", "value2"));
             getContractDefinitionStore().save(definition);
 
-            var definitions = getContractDefinitionStore().findAll(QuerySpec.max())
+            var definitions = getContractDefinitionStore().findAll(QuerySpec.none())
                     .collect(Collectors.toList());
 
             assertThat(definitions).hasSize(1);
@@ -199,7 +199,7 @@ public abstract class ContractDefinitionStoreTestBase {
             assertThat(result.failed()).isTrue();
             assertThat(result.reason()).isEqualTo(NOT_FOUND);
 
-            var existing = getContractDefinitionStore().findAll(QuerySpec.max());
+            var existing = getContractDefinitionStore().findAll(QuerySpec.none());
 
             assertThat(existing).hasSize(0);
         }
@@ -288,7 +288,7 @@ public abstract class ContractDefinitionStoreTestBase {
             var definitionsExpected = createContractDefinitions(10);
             saveContractDefinitions(definitionsExpected);
 
-            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.max());
+            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.none());
 
             assertThat(definitionsRetrieved).isNotNull().hasSize(definitionsExpected.size());
         }
@@ -300,7 +300,7 @@ public abstract class ContractDefinitionStoreTestBase {
                     .peek(cd -> getContractDefinitionStore().save(cd))
                     .collect(Collectors.toList());
 
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).hasSize(size)
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).hasSize(size)
                     .usingRecursiveFieldByFieldElementComparator()
                     .isSubsetOf(all);
         }
@@ -580,7 +580,7 @@ public abstract class ContractDefinitionStoreTestBase {
             var definition2 = createContractDefinition("definition2", "policyId", "contractId", Map.of("key2", "value2"));
             getContractDefinitionStore().save(definition2);
 
-            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.max());
+            var definitionsRetrieved = getContractDefinitionStore().findAll(QuerySpec.none());
             assertThat(definitionsRetrieved).isNotNull().hasSize(2);
         }
 
@@ -711,13 +711,13 @@ public abstract class ContractDefinitionStoreTestBase {
         void shouldDelete() {
             var definitionExpected = createContractDefinition("test-id1", "policy1", "contract1");
             getContractDefinitionStore().save(definitionExpected);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).hasSize(1);
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).hasSize(1);
 
             var deleted = getContractDefinitionStore().deleteById(PARTICIPANT_CONTEXT_ID, "test-id1");
 
             assertThat(deleted.succeeded()).isTrue();
             assertThat(deleted.getContent()).isNotNull().usingRecursiveComparison().isEqualTo(definitionExpected);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).isEmpty();
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).isEmpty();
         }
 
         @Test
@@ -734,7 +734,7 @@ public abstract class ContractDefinitionStoreTestBase {
             var deleted = getContractDefinitionStore().deleteById(ANOTHER_PARTICIPANT_CONTEXT_ID, "test-id1");
 
             assertThat(deleted).isFailed().extracting(StoreFailure::getReason).isEqualTo(NOT_FOUND);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).hasSize(1);
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).hasSize(1);
         }
 
         @Test
@@ -758,28 +758,28 @@ public abstract class ContractDefinitionStoreTestBase {
             var definition2 = createContractDefinition("2");
 
             getContractDefinitionStore().save(definition1);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).contains(definition1);
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).contains(definition1);
 
             getContractDefinitionStore().save(definition2);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).contains(definition1);
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).contains(definition1);
 
             var deletedDefinition = getContractDefinitionStore().deleteById(PARTICIPANT_CONTEXT_ID, definition1.getId());
             assertThat(deletedDefinition.succeeded()).isTrue();
             assertThat(deletedDefinition.getContent()).isEqualTo(definition1);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).doesNotContain(definition1);
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).doesNotContain(definition1);
         }
 
         @Test
         void shouldDelete_with_private_properties() {
             var definitionExpected = createContractDefinition("test-id1", "policy1", "contract1", Map.of("key1", "value1"));
             getContractDefinitionStore().save(definitionExpected);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).hasSize(1);
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).hasSize(1);
 
             var deleted = getContractDefinitionStore().deleteById(PARTICIPANT_CONTEXT_ID, "test-id1");
 
             assertThat(deleted.succeeded()).isTrue();
             assertThat(deleted.getContent()).isNotNull().usingRecursiveComparison().isEqualTo(definitionExpected);
-            assertThat(getContractDefinitionStore().findAll(QuerySpec.max())).isEmpty();
+            assertThat(getContractDefinitionStore().findAll(QuerySpec.none())).isEmpty();
         }
     }
 }

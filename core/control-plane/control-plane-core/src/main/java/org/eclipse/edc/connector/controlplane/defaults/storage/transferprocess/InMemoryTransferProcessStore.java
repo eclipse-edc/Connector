@@ -51,7 +51,7 @@ public class InMemoryTransferProcessStore extends InMemoryStatefulEntityStore<Tr
 
     @Override
     public @Nullable TransferProcess findForCorrelationId(String correlationId) {
-        var querySpec = QuerySpec.Builder.newInstance().filter(criterion("correlationId", "=", correlationId)).build();
+        var querySpec = QuerySpec.Builder.newInstance().filter(criterion("correlationId", "=", correlationId)).limit(1).build();
 
         return super.findAll(querySpec).findFirst().orElse(null);
     }

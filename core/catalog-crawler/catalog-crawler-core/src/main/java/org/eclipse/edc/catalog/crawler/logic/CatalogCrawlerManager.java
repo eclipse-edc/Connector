@@ -129,7 +129,7 @@ public class CatalogCrawlerManager {
      * context.
      */
     private List<String> activeParticipantContextIds() {
-        var result = participantContextStore.query(QuerySpec.max());
+        var result = participantContextStore.query(QuerySpec.none());
         if (result.failed()) {
             monitor.warning("Could not fetch participant contexts for crawling: " + result.getFailureDetail());
             return List.of();

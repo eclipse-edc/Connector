@@ -69,7 +69,7 @@ public class ContractAgreementApiV4EndToEndTest {
 
         @AfterEach
         void teardown(ContractNegotiationStore store) {
-            store.queryNegotiations(QuerySpec.max()).forEach(cn -> store.deleteById(cn.getId()));
+            store.queryNegotiations(QuerySpec.none()).forEach(cn -> store.deleteById(cn.getId()));
         }
 
         @Test

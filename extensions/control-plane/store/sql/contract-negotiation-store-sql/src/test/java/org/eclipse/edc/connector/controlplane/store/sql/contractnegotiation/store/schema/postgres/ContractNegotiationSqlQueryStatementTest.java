@@ -48,7 +48,7 @@ class ContractNegotiationSqlQueryStatementTest {
 
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE counterparty_id = ? LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsOnly("testid1", 50, 0);
+        assertThat(t.getParameters()).containsOnly("testid1", Integer.MAX_VALUE, 0);
     }
 
     @Test
@@ -58,7 +58,7 @@ class ContractNegotiationSqlQueryStatementTest {
 
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE counterparty_id IN (?,?,?) LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsExactlyInAnyOrder("id1", "id2", "id3", 50, 0);
+        assertThat(t.getParameters()).containsExactlyInAnyOrder("id1", "id2", "id3", Integer.MAX_VALUE, 0);
     }
 
     @Test
@@ -68,7 +68,7 @@ class ContractNegotiationSqlQueryStatementTest {
         var t = new SqlQueryStatement(SELECT_STATEMENT, query(criterion1, criterion2), new ContractNegotiationMapping(postresStatements), new PostgresqlOperatorTranslator());
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE counterparty_id IN (?,?,?) AND state_count = ? LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsExactlyInAnyOrder("id1", "id2", "id3", "4", 50, 0);
+        assertThat(t.getParameters()).containsExactlyInAnyOrder("id1", "id2", "id3", "4", Integer.MAX_VALUE, 0);
     }
 
     @Test
@@ -77,7 +77,7 @@ class ContractNegotiationSqlQueryStatementTest {
         var t = new SqlQueryStatement(SELECT_STATEMENT, query(criterion), new ContractNegotiationMapping(postresStatements), new PostgresqlOperatorTranslator());
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE provider_agent_id IN (?,?,?) LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsExactlyInAnyOrder("id1", "id2", "id3", 50, 0);
+        assertThat(t.getParameters()).containsExactlyInAnyOrder("id1", "id2", "id3", Integer.MAX_VALUE, 0);
     }
 
     @Test
@@ -86,7 +86,7 @@ class ContractNegotiationSqlQueryStatementTest {
         var t = new SqlQueryStatement(SELECT_STATEMENT, query(criterion), new ContractNegotiationMapping(postresStatements), new PostgresqlOperatorTranslator());
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE policy ->> 'assignee' = ? LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsOnly("testassignee", 50, 0);
+        assertThat(t.getParameters()).containsOnly("testassignee", Integer.MAX_VALUE, 0);
     }
 
     @Test
@@ -95,7 +95,7 @@ class ContractNegotiationSqlQueryStatementTest {
         var t = new SqlQueryStatement(SELECT_STATEMENT, query(criterion), new ContractNegotiationMapping(postresStatements), new PostgresqlOperatorTranslator());
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE policy -> 'prohibitions' ->> 'constraints' in (?) LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsOnly("yomama", 50, 0);
+        assertThat(t.getParameters()).containsOnly("yomama", Integer.MAX_VALUE, 0);
     }
 
     @Test
@@ -104,7 +104,7 @@ class ContractNegotiationSqlQueryStatementTest {
         var t = new SqlQueryStatement(SELECT_STATEMENT, query(criterion), new ContractNegotiationMapping(postresStatements), new PostgresqlOperatorTranslator());
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE EXISTS (SELECT 1 FROM json_array_elements(contract_offers) AS element WHERE element.value ->> 'id' = ?) LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsOnly("offer-1", 50, 0);
+        assertThat(t.getParameters()).containsOnly("offer-1", Integer.MAX_VALUE, 0);
     }
 
     @Test
@@ -113,7 +113,7 @@ class ContractNegotiationSqlQueryStatementTest {
         var t = new SqlQueryStatement(SELECT_STATEMENT, query(criterion), new ContractNegotiationMapping(postresStatements), new PostgresqlOperatorTranslator());
 
         assertThat(t.getQueryAsString()).isEqualToIgnoringCase(SELECT_STATEMENT + " WHERE EXISTS (SELECT 1 FROM json_array_elements(contract_offers) AS element WHERE element.value -> 'policy' ->> 'assignee' = ?) LIMIT ? OFFSET ?;");
-        assertThat(t.getParameters()).containsOnly("testassignee", 50, 0);
+        assertThat(t.getParameters()).containsOnly("testassignee", Integer.MAX_VALUE, 0);
     }
 
     private QuerySpec query(Criterion... criterion) {

@@ -486,7 +486,7 @@ public class CelExpressionEngineImplTest {
             assertThat(cachingEngine.evaluationScopes("test")).isNotNull();
             assertThat(cachingEngine.evaluateExpression("test", Operator.EQ, "null", createParams("agent-123"))).isSucceeded().isEqualTo(true);
 
-            verify(store, times(1)).query(QuerySpec.max());
+            verify(store, times(1)).query(QuerySpec.none());
         }
 
         @Test

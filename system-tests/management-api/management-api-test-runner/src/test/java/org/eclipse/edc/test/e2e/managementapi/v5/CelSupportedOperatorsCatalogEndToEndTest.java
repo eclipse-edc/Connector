@@ -91,12 +91,12 @@ public class CelSupportedOperatorsCatalogEndToEndTest {
         @AfterEach
         void teardown(ParticipantContextService participantContextService, CelPolicyExpressionService celExpressionService,
                       ContractDefinitionStore contractDefinitionStore, PolicyDefinitionStore policyDefinitionStore, AssetIndex assetIndex) {
-            celExpressionService.query(QuerySpec.max()).orElseThrow(f -> new AssertionError(f.getFailureDetail()))
+            celExpressionService.query(QuerySpec.none()).orElseThrow(f -> new AssertionError(f.getFailureDetail()))
                     .forEach(e -> celExpressionService.delete(e.getId()));
-            contractDefinitionStore.findAll(QuerySpec.max()).toList().forEach(cd -> contractDefinitionStore.deleteById(cd.getParticipantContextId(), cd.getId()));
-            policyDefinitionStore.findAll(QuerySpec.max()).toList().forEach(pd -> policyDefinitionStore.delete(pd.getParticipantContextId(), pd.getId()));
-            assetIndex.queryAssets(QuerySpec.max()).toList().forEach(a -> assetIndex.deleteById(a.getParticipantContextId(), a.getId()));
-            participantContextService.search(QuerySpec.max()).orElseThrow(f -> new AssertionError(f.getFailureDetail()))
+            contractDefinitionStore.findAll(QuerySpec.none()).toList().forEach(cd -> contractDefinitionStore.deleteById(cd.getParticipantContextId(), cd.getId()));
+            policyDefinitionStore.findAll(QuerySpec.none()).toList().forEach(pd -> policyDefinitionStore.delete(pd.getParticipantContextId(), pd.getId()));
+            assetIndex.queryAssets(QuerySpec.none()).toList().forEach(a -> assetIndex.deleteById(a.getParticipantContextId(), a.getId()));
+            participantContextService.search(QuerySpec.none()).orElseThrow(f -> new AssertionError(f.getFailureDetail()))
                     .forEach(pc -> participantContextService.deleteParticipantContext(pc.getId()).orElseThrow(f -> new AssertionError(f.getFailureDetail())));
         }
 

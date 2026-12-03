@@ -59,7 +59,7 @@ public class JsonObjectToCatalogRequestMessageTransformer extends NamespacedJson
         var querySpec = Optional.of(object)
                 .map(it -> it.get(forNamespace(DSPACE_PROPERTY_FILTER_TERM)))
                 .map(it -> transformObject(it, QuerySpec.class, context))
-                .orElseGet(QuerySpec::none);
+                .orElseGet(QuerySpec::firstPage);
 
         return CatalogRequestMessage.Builder.newInstance()
                 .querySpec(capped(querySpec))

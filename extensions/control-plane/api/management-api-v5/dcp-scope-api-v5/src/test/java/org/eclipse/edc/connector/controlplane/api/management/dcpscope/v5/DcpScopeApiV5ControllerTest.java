@@ -205,7 +205,7 @@ class DcpScopeApiV5ControllerTest extends RestControllerTestBase {
 
     @Test
     void query_shouldReturnScopes() {
-        when(transformerRegistry.transform(isA(JsonObject.class), eq(QuerySpec.class))).thenReturn(Result.success(QuerySpec.max()));
+        when(transformerRegistry.transform(isA(JsonObject.class), eq(QuerySpec.class))).thenReturn(Result.success(QuerySpec.none()));
         when(scopeRegistry.query(any())).thenReturn(ServiceResult.success(List.of(scope())));
         when(transformerRegistry.transform(isA(DcpScope.class), eq(JsonObject.class)))
                 .thenReturn(Result.success(Json.createObjectBuilder().add("@id", "scope-1").build()));
@@ -221,6 +221,22 @@ class DcpScopeApiV5ControllerTest extends RestControllerTestBase {
                 .body("size()", is(1));
 
         verify(scopeRegistry).query(any());
+    }
+
+    @Test
+    void query_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(scopeRegistry.query(any())).thenReturn(ServiceResult.success(List.of()));
+
+        given()
+                .port(port)
+                .contentType(JSON)
+                .post(BASE_URL + "/request")
+                .then()
+                .statusCode(200)
+                .contentType(JSON)
+                .body("size()", is(0));
+
+        verify(scopeRegistry).query(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
     }
 
     @Test

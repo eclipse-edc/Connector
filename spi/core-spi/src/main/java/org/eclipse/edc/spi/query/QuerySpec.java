@@ -14,8 +14,12 @@
 
 package org.eclipse.edc.spi.query;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.eclipse.edc.spi.message.Range;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonPOJOBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,8 +30,21 @@ import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 /**
  * Specifies various query parameters for collection-like queries. Typical uses include API endpoints, where the query
  * is tunnelled through to the database level.
+ * <p>
+ * A {@link QuerySpec} without an explicit limit has no limit: the query returns all the results from the offset on.
+ * Code that turns a user request into a {@link QuerySpec} should set a page size when the request has none, e.g. with
+ * {@link #firstPage()} or {@link Builder#defaultPageSize()}.
+ * <p>
+ * A {@link QuerySpec} deserialized with Jackson is a request, so it has a limit of {@link #DEFAULT_PAGE_SIZE} when the
+ * JSON has none.
  */
+@JsonDeserialize(builder = QuerySpec.Builder.class)
 public class QuerySpec {
+
+    /**
+     * The page size of the APIs that return a page of results, when the request does not set a limit.
+     */
+    public static final int DEFAULT_PAGE_SIZE = 50;
 
     public static final String EDC_QUERY_SPEC_TYPE_TERM = "QuerySpec";
     public static final String EDC_QUERY_SPEC_TYPE = EDC_NAMESPACE + EDC_QUERY_SPEC_TYPE_TERM;
@@ -38,19 +55,33 @@ public class QuerySpec {
     public static final String EDC_QUERY_SPEC_SORT_FIELD = EDC_NAMESPACE + "sortField";
     private final List<Criterion> filterExpression = new ArrayList<>();
     private int offset = 0;
-    private int limit = 50;
+    private int limit = Integer.MAX_VALUE;
     private SortOrder sortOrder = SortOrder.ASC;
     private String sortField;
 
+    /**
+     * Generates a {@link QuerySpec} without filter and without limit.
+     */
     public static QuerySpec none() {
         return new QuerySpec();
     }
 
     /**
-     * Generates a {@link QuerySpec} with limit = {@link Integer#MAX_VALUE} and offset = 0
+     * Generates a {@link QuerySpec} without filter and with a limit of {@link #DEFAULT_PAGE_SIZE}: the first page of an
+     * API that returns a page of results, for a request that sets no query.
      */
+    public static QuerySpec firstPage() {
+        return Builder.newInstance().defaultPageSize().build();
+    }
+
+    /**
+     * Generates a {@link QuerySpec} with limit = {@link Integer#MAX_VALUE} and offset = 0
+     *
+     * @deprecated a {@link QuerySpec} has no limit by default, use {@link #none()}.
+     */
+    @Deprecated(since = "1.0.0")
     public static QuerySpec max() {
-        return QuerySpec.Builder.newInstance().unlimited().build();
+        return none();
     }
 
     public String getSortField() {
@@ -67,7 +98,7 @@ public class QuerySpec {
 
     @JsonIgnore
     public Range getRange() {
-        return new Range(offset, offset + limit);
+        return new Range(offset, (int) Math.min((long) offset + limit, Integer.MAX_VALUE));
     }
 
     public List<Criterion> getFilterExpression() {
@@ -123,6 +154,7 @@ public class QuerySpec {
     }
 
 
+    @JsonPOJOBuilder(withPrefix = "")
     public static final class Builder {
         private final QuerySpec querySpec;
 
@@ -132,6 +164,15 @@ public class QuerySpec {
 
         public static Builder newInstance() {
             return new Builder();
+        }
+
+        /**
+         * The builder used by Jackson: a {@link QuerySpec} read from JSON is a request, so without a limit it gets
+         * {@link QuerySpec#DEFAULT_PAGE_SIZE}.
+         */
+        @JsonCreator
+        private static Builder forDeserialization() {
+            return new Builder().defaultPageSize();
         }
 
         public Builder offset(Integer offset) {
@@ -149,13 +190,22 @@ public class QuerySpec {
         }
 
         /**
-         * Removes the limit, so that the query returns all the results from the offset on. Use it for queries that need
-         * all the matching entities, as the default limit would silently truncate them.
+         * Removes the limit, so that the query returns all the results from the offset on. This is the default, use it
+         * to remove a limit set before, e.g. on a builder obtained with {@link QuerySpec#toBuilder()}.
          */
         public Builder unlimited() {
             return limit(Integer.MAX_VALUE);
         }
 
+        /**
+         * Sets the limit to {@link QuerySpec#DEFAULT_PAGE_SIZE}. Use it where a user request without a limit is turned
+         * into a query that returns a page of results.
+         */
+        public Builder defaultPageSize() {
+            return limit(DEFAULT_PAGE_SIZE);
+        }
+
+        @JsonIgnore
         public Builder range(Range range) {
             offset(range.getFrom());
             limit(range.getTo() - range.getFrom());
@@ -177,6 +227,7 @@ public class QuerySpec {
             return this;
         }
 
+        @JsonProperty("filterExpression")
         public Builder filter(List<Criterion> criteria) {
             if (criteria != null) {
                 querySpec.filterExpression.addAll(criteria);

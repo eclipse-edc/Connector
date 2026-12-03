@@ -38,7 +38,7 @@ public abstract class ParticipantContextStoreTestBase {
         var participantContext = createParticipantContext();
         var result = getStore().create(participantContext);
         assertThat(result).isSucceeded();
-        var query = getStore().query(QuerySpec.max());
+        var query = getStore().query(QuerySpec.none());
         assertThat(query).isSucceeded();
         assertThat(query.getContent()).usingRecursiveFieldByFieldElementComparator().containsExactly(participantContext);
     }

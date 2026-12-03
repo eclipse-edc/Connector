@@ -58,6 +58,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -97,7 +98,7 @@ public abstract class BaseContractNegotiationApiControllerTest extends RestContr
                 .body("size()", is(2));
 
         verifyNoInteractions(validatorRegistry);
-        verify(service).search(any(QuerySpec.class));
+        verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
         verify(transformerRegistry, times(2)).transform(any(ContractNegotiation.class), eq(JsonObject.class));
     }
 

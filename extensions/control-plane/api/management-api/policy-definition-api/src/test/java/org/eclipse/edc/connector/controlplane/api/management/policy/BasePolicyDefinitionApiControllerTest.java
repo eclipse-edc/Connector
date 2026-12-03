@@ -50,6 +50,7 @@ import static org.eclipse.edc.spi.query.QuerySpec.EDC_QUERY_SPEC_TYPE_TERM;
 import static org.eclipse.edc.validator.spi.Violation.violation;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
@@ -352,6 +353,21 @@ public abstract class BasePolicyDefinitionApiControllerTest extends RestControll
         verify(transformerRegistry).transform(isA(JsonObject.class), eq(QuerySpec.class));
         verify(service).search(querySpec);
         verify(transformerRegistry).transform(policyDefinition, JsonObject.class);
+    }
+
+    @Test
+    void search_shouldQueryTheDefaultPageSize_whenThereIsNoBody() {
+        when(service.search(any())).thenReturn(ServiceResult.success(List.of()));
+
+        baseRequest()
+                .contentType(JSON)
+                .post("/request")
+                .then()
+                .statusCode(200)
+                .contentType(JSON)
+                .body("size()", is(0));
+
+        verify(service).search(argThat(s -> s.getLimit() == 50 && s.getOffset() == 0));
     }
 
     @Test

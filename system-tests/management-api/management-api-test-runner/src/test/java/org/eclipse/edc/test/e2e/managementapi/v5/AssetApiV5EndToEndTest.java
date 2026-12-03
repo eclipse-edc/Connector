@@ -99,7 +99,7 @@ public class AssetApiV5EndToEndTest {
             participantContextService.deleteParticipantContext(PARTICIPANT_CONTEXT_ID)
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
-            negotiationStore.queryNegotiations(QuerySpec.max()).forEach(cn -> negotiationStore.deleteById(cn.getId()));
+            negotiationStore.queryNegotiations(QuerySpec.none()).forEach(cn -> negotiationStore.deleteById(cn.getId()));
         }
 
         @Test
