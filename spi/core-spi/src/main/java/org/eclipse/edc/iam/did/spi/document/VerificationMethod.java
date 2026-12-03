@@ -15,6 +15,7 @@
 package org.eclipse.edc.iam.did.spi.document;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nimbusds.jose.jwk.JWK;
 import org.eclipse.edc.spi.EdcException;
 import tools.jackson.databind.annotation.JsonDeserialize;
@@ -23,6 +24,7 @@ import tools.jackson.databind.annotation.JsonPOJOBuilder;
 import java.text.ParseException;
 import java.util.Map;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonDeserialize(builder = VerificationMethod.Builder.class)
 public class VerificationMethod {
     private String id;
