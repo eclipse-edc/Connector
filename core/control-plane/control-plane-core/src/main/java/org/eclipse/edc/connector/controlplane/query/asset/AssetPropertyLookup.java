@@ -26,6 +26,7 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static java.util.Map.entry;
+import static org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIdCompatibility.ASSET_ID_FIELD;
 
 public class AssetPropertyLookup implements PropertyLookup {
 
@@ -43,6 +44,11 @@ public class AssetPropertyLookup implements PropertyLookup {
         if (object instanceof Asset asset) {
             if (AssetIdCompatibility.isLegacyIdOperand(key)) {
                 assetIdCompatibility.warnOnce();
+                return asset.getId();
+            }
+
+            // the asset id must not be shadowed by a property with the same name, as in the SQL asset index
+            if (ASSET_ID_FIELD.equals(key)) {
                 return asset.getId();
             }
 

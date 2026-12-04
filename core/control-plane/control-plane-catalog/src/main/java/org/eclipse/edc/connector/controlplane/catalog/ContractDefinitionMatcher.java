@@ -42,6 +42,12 @@ import static org.eclipse.edc.spi.query.CriterionOperatorRegistry.IN;
  * definitions indexed under its id and the ones that are not indexed, instead of against all of them. The candidates
  * are still tested with their criteria, so the result is the same as testing every definition.
  * <p>
+ * The index assumes that the {@code id} property of an asset is its {@link Asset#getId() id}, as resolved by the
+ * default asset property lookup and by the SQL asset index, and that {@code =} and {@code in} compare it exactly. A
+ * runtime that registers its own {@code =} or {@code in} operator, or a property lookup that answers {@code id} with
+ * another value, can find fewer definitions than testing every definition would: the index never adds a definition,
+ * since the candidates are tested with their criteria.
+ * <p>
  * When the registry exposes its {@link CriterionOperatorRegistry#propertyLookup() property lookup}, the property a
  * criterion refers to is resolved at most once per asset and left operand, and every criterion on that property is
  * tested against the resolved value with the predicate of its operator. Many definitions that select by the same
