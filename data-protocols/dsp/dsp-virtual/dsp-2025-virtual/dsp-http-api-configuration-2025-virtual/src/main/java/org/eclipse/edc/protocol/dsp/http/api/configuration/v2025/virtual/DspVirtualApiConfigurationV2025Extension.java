@@ -120,7 +120,7 @@ public class DspVirtualApiConfigurationV2025Extension implements ServiceExtensio
         if (address == null || !address.contains(PARTICIPANT_CONTEXT_PLACEHOLDER)) {
             throw new EdcException(("The DSP callback address '%s' does not contain the participant context placeholder '%s', " +
                     "which is required in virtual mode: either configure '%s' with the placeholder or set '%s' to true")
-                    .formatted(address, PARTICIPANT_CONTEXT_PLACEHOLDER, "edc.dsp.callback.address", "web.http.protocol.virtual"));
+                    .formatted(address, PARTICIPANT_CONTEXT_PLACEHOLDER, "edc.dsp.callback.address", "edc.dsp.callback.virtual"));
         }
     }
 
