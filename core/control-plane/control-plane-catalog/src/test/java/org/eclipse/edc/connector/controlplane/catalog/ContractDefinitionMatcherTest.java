@@ -343,7 +343,11 @@ class ContractDefinitionMatcherTest {
                 Asset.Builder.newInstance().id("asset-3").participantContextId("participantContextId")
                         .privateProperty("type", "dataset").privateProperty("tags", List.of("a"))
                         .build(),
-                Asset.Builder.newInstance().id("asset-4").build());
+                Asset.Builder.newInstance().id("asset-4").build(),
+                // properties named like the id, selected through the index by their value if they shadowed the id
+                Asset.Builder.newInstance().id("asset-5").participantContextId("participantContextId")
+                        .property("id", "asset-1").privateProperty("id", "asset-3")
+                        .build());
     }
 
     /**

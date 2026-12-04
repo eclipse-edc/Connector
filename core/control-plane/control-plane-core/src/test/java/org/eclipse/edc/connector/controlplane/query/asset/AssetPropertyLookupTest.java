@@ -87,6 +87,19 @@ class AssetPropertyLookupTest {
     }
 
     @Test
+    void shouldReturnAssetId_whenPropertyWithSameNameExists() {
+        var asset = Asset.Builder.newInstance()
+                .id("asset-id")
+                .property("id", "other-id")
+                .privateProperty("id", "other-private-id")
+                .build();
+
+        var property = propertyLookup.getProperty("id", asset);
+
+        assertThat(property).isEqualTo("asset-id");
+    }
+
+    @Test
     void shouldReturnParticipantContextId_whenPropertyWithSameNameExists() {
         var asset = Asset.Builder.newInstance()
                 .participantContextId("participant-context-id")
