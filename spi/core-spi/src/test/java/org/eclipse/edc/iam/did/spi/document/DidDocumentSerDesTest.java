@@ -172,4 +172,32 @@ class DidDocumentSerDesTest {
             assertThat(method.getPublicKeyMultibase()).isNull();
         });
     }
+
+    @Test
+    void verifySerialization_verificationMethodWithJwk_shouldOmitMultibase() throws JacksonException {
+        var method = VerificationMethod.Builder.newInstance()
+                .id("did:web:example.com#key1")
+                .type("JsonWebKey2020")
+                .controller("did:web:example.com")
+                .publicKeyJwk(Map.of("kty", "OKP", "crv", "Ed25519", "x", "H3C2AVvLMv6gmMNam3uVAjZpfkcJCwDwnZn6z3wXmqPV"))
+                .build();
+
+        var json = objectMapper.readValue(objectMapper.writeValueAsString(method), Map.class);
+
+        assertThat(json).containsOnlyKeys("id", "type", "controller", "publicKeyJwk");
+    }
+
+    @Test
+    void verifySerialization_verificationMethodWithMultibase_shouldOmitJwk() throws JacksonException {
+        var method = VerificationMethod.Builder.newInstance()
+                .id("did:web:example.com#key1")
+                .type("Multikey")
+                .controller("did:web:example.com")
+                .publicKeyMultibase("z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK")
+                .build();
+
+        var json = objectMapper.readValue(objectMapper.writeValueAsString(method), Map.class);
+
+        assertThat(json).containsOnlyKeys("id", "type", "controller", "publicKeyMultibase");
+    }
 }
