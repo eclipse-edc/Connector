@@ -145,7 +145,7 @@ public class BomSmokeTests {
                                     put("edc.participant.did", "did:web:someone");
                                     put("edc.iam.oauth2.jwks.url", "https://example.com/jwks");
                                     put("edc.iam.oauth2.issuer", "test-issuer");
-                                    put("web.http.protocol.virtual", "true");
+                                    put("edc.dsp.callback.virtual", "true");
                                     // this BOM only contains the task-based state machine, which is not loaded by default
                                     put(StateMachineFeature.FEATURE_KEY, StateMachineFeature.TASK);
                                 }})
@@ -175,7 +175,7 @@ public class BomSmokeTests {
                                     put("edc.participant.did", "did:web:someone");
                                     put("edc.iam.oauth2.jwks.url", "https://example.com/jwks");
                                     put("edc.iam.oauth2.issuer", "test-issuer");
-                                    put("web.http.protocol.virtual", "true");
+                                    put("edc.dsp.callback.virtual", "true");
                                 }})
                         )
         );
@@ -217,7 +217,7 @@ public class BomSmokeTests {
                                     put("edc.participant.did", "did:web:someone");
                                     put("edc.iam.oauth2.jwks.url", "https://example.com/jwks");
                                     put("edc.iam.oauth2.issuer", "test-issuer");
-                                    put("web.http.protocol.virtual", "true");
+                                    put("edc.dsp.callback.virtual", "true");
 
                                     // edc.feature.persistence=postgres is contributed by the Postgres extension in line 204
 
@@ -340,7 +340,7 @@ public class BomSmokeTests {
                                     put("edc.participant.did", "did:web:someone");
                                     put("edc.iam.oauth2.jwks.url", "https://example.com/jwks");
                                     put("edc.iam.oauth2.issuer", "test-issuer");
-                                    put("web.http.protocol.virtual", "true");
+                                    put("edc.dsp.callback.virtual", "true");
                                 }})
                         )
         );

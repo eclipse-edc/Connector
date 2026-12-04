@@ -67,7 +67,7 @@ public interface Runtimes {
                     // Runtimes without any state machine extension ignore the key.
                     StateMachineFeature.FEATURE_KEY, StateMachineFeature.TASK,
                     "edc.participant.id", "anonymous",
-                    "web.http.protocol.virtual", "true",
+                    "edc.dsp.callback.virtual", "true",
                     "edc.dataspace.enable.profiles.all", "true")
             );
         }
