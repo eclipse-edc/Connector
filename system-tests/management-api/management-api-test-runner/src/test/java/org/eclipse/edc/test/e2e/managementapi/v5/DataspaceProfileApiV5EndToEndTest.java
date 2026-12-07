@@ -298,7 +298,7 @@ public class DataspaceProfileApiV5EndToEndTest {
 
         @RegisterExtension
         @Order(0)
-        static final PostgresqlEndToEndExtension POSTGRES_EXTENSION = new PostgresqlEndToEndExtension();
+        static final PostgresqlEndToEndExtension POSTGRES_EXTENSION = new PostgresqlEndToEndExtension().withMigrations("controlplane");
 
         @Order(1)
         @RegisterExtension

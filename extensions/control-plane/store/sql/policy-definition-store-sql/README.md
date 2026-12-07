@@ -7,7 +7,7 @@ but might have unexpected side effects!
 
 ## Prerequisites
 
-Please apply this [schema](src/main/resources/policy-definition-schema.sql) to your SQL database.
+The schema is created by the control plane's [migration scripts](../../../../../migrations/controlplane).
 
 ## Migrate to per-participant policy definition ids
 

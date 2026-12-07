@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Microsoft Corporation - initial API and implementation
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
@@ -26,7 +27,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -40,7 +40,6 @@ import static org.eclipse.edc.sql.SqlPersistenceFeature.POSTGRES;
 @Extension(value = SqlDataPlaneInstanceStoreExtension.NAME, featureKey = FEATURE_KEY, featureValue = POSTGRES)
 public class SqlDataPlaneInstanceStoreExtension implements ServiceExtension {
     public static final String NAME = "Sql Data Plane Instance Store";
-
 
     @Setting(description = "The datasource to be used", defaultValue = DataSourceRegistry.DEFAULT_DATASOURCE, key = "edc.sql.store.dataplaneinstance.datasource")
     private String dataSourceName;
@@ -60,9 +59,6 @@ public class SqlDataPlaneInstanceStoreExtension implements ServiceExtension {
     @Inject
     private QueryExecutor queryExecutor;
 
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
-
     @Override
     public String name() {
         return NAME;
@@ -70,7 +66,6 @@ public class SqlDataPlaneInstanceStoreExtension implements ServiceExtension {
 
     @Provider
     public DataPlaneInstanceStore dataPlaneInstanceStore(ServiceExtensionContext context) {
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "dataplane-instance-schema.sql");
         return new SqlDataPlaneInstanceStore(dataSourceRegistry, dataSourceName, transactionContext,
                 getStatementImpl(), typeManager::getMapper, queryExecutor);
     }

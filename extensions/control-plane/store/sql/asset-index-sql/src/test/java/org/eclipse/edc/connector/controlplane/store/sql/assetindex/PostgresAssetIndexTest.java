@@ -10,6 +10,7 @@
  *  Contributors:
  *       Microsoft Corporation - initial API and implementation
  *       ZF Friedrichshafen AG - added private property support
+ *       Metaform Systems, Inc. - use the migration scripts in tests
  *
  */
 
@@ -20,11 +21,9 @@ import org.eclipse.edc.connector.controlplane.store.sql.assetindex.schema.BaseSq
 import org.eclipse.edc.connector.controlplane.store.sql.assetindex.schema.postgres.PostgresDialectStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.policy.model.PolicyRegistrationTypes;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -46,13 +45,7 @@ class PostgresAssetIndexTest extends AssetIndexTestBase {
         sqlAssetIndex = new SqlAssetIndex(setupExtension.getDataSourceRegistry(), setupExtension.getDatasourceName(),
                 setupExtension.getTransactionContext(), typeManager::getMapper, sqlStatements, queryExecutor, mock());
 
-        var schema = TestUtils.getResourceFileContentAsString("asset-index-schema.sql");
-        setupExtension.runQuery(schema);
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension setupExtension) {
-        setupExtension.runQuery("DROP TABLE " + sqlStatements.getAssetTable() + " CASCADE");
+        setupExtension.migrate("controlplane");
     }
 
     @Override

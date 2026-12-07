@@ -15,7 +15,7 @@
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- participantcontext-store-sql (participant-context-schema.sql)
+-- participantcontext-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS participant_context
@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS participant_context
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- participantcontext-config-store-sql (participant-context-config-schema.sql)
+-- participantcontext-config-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_participant_context_config
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS edc_participant_context_config
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- asset-index-sql (asset-index-schema.sql)
+-- asset-index-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- table: edc_asset
@@ -67,7 +67,7 @@ COMMENT ON COLUMN edc_asset.dataplane_metadata IS 'Asset Dataplane Metadata seri
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- policy-definition-store-sql (policy-definition-schema.sql)
+-- policy-definition-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- table: edc_policydefinitions
@@ -97,7 +97,7 @@ COMMENT ON COLUMN edc_policydefinitions.policy_type IS 'Java PolicyType serializ
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- contract-definition-store-sql (contract-definition-schema.sql)
+-- contract-definition-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- table: edc_contract_definitions
@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS contract_definitions_contract_policy_index
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- contract-negotiation-store-sql (contract-negotiation-schema.sql)
+-- contract-negotiation-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_contract_agreement
@@ -209,7 +209,7 @@ CREATE INDEX IF NOT EXISTS contract_agreement_asset_id_index
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- transfer-process-store-sql (transfer-process-schema.sql)
+-- transfer-process-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_transfer_process
@@ -264,7 +264,7 @@ CREATE INDEX IF NOT EXISTS transfer_process_correlation_id_index
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- data-plane-instance-store-sql (dataplane-instance-schema.sql)
+-- data-plane-instance-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_data_plane_instance
@@ -297,7 +297,7 @@ CREATE INDEX IF NOT EXISTS data_plane_instance_state ON edc_data_plane_instance 
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- policy-monitor-store-sql (policy-monitor-schema.sql)
+-- policy-monitor-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_policy_monitor
@@ -325,7 +325,7 @@ CREATE INDEX IF NOT EXISTS policy_monitor_state ON edc_policy_monitor (state,sta
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- partner-store-sql (partner-schema.sql)
+-- partner-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_partner_group
@@ -354,7 +354,7 @@ CREATE TABLE IF NOT EXISTS edc_partner
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- dataspace-profile-store-sql (dataspace-profile-schema.sql)
+-- dataspace-profile-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- table: edc_dataspace_profiles
@@ -375,7 +375,7 @@ COMMENT ON COLUMN edc_dataspace_profiles.jsonld_contexts_url IS 'Java List<Strin
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- decentralized-claims-store-sql (dcp-scope-schema.sql)
+-- decentralized-claims-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_dcp_scope
@@ -393,7 +393,7 @@ COMMENT ON COLUMN edc_dcp_scope.prefix_mapping IS 'Optional prefix mapping, requ
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- cel-store-sql (cel-expression-schema.sql)
+-- cel-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_cel_expression
@@ -415,7 +415,7 @@ CREATE INDEX IF NOT EXISTS cel_expression_left_operand_index
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- document-cache-store-sql (document-cache-schema.sql)
+-- document-cache-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- table: edc_cached_document
@@ -440,7 +440,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS edc_cached_document_url_uindex
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- schema-validation-store-sql (schema-validation-schema.sql)
+-- schema-validation-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- table: edc_schema_validator_registration
@@ -461,7 +461,7 @@ CREATE INDEX IF NOT EXISTS edc_schema_validator_registration_version_type_index
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- task-store-sql (task-schema.sql)
+-- task-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_tasks
@@ -476,7 +476,7 @@ CREATE TABLE IF NOT EXISTS edc_tasks
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- jti-validation-store-sql (jti-validation-schema.sql)
+-- jti-validation-store-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_jti_validation
@@ -491,7 +491,7 @@ CREATE INDEX IF NOT EXISTS jti_validation_expires_at_index
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- federated-catalog-cache-sql (cache-schema.sql)
+-- federated-catalog-cache-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_federated_catalog
@@ -505,7 +505,7 @@ CREATE TABLE IF NOT EXISTS edc_federated_catalog
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- target-node-directory-sql (target-node-directory-schema.sql)
+-- target-node-directory-sql
 -- ---------------------------------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS edc_target_node_directory

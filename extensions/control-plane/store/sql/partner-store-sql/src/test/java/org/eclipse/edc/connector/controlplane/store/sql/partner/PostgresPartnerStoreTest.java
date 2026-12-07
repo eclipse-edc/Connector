@@ -19,10 +19,8 @@ import org.eclipse.edc.connector.controlplane.partner.spi.testfixtures.store.Par
 import org.eclipse.edc.connector.controlplane.store.sql.partner.schema.postgres.PartnerPostgresDialectStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -39,13 +37,7 @@ class PostgresPartnerStoreTest extends PartnerStoreTestBase {
         store = new SqlPartnerStore(extension.getDataSourceRegistry(), extension.getDatasourceName(),
                 extension.getTransactionContext(), typeManager::getMapper, queryExecutor, statements);
 
-        extension.runQuery(TestUtils.getResourceFileContentAsString("partner-schema.sql"));
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getPartnerTable() + " CASCADE");
-        extension.runQuery("DROP TABLE edc_partner_group CASCADE");
+        extension.migrate("controlplane");
     }
 
     @Override

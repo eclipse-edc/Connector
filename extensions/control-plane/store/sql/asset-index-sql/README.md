@@ -4,7 +4,7 @@ Provides SQL persistence for assets.
 
 ## Prerequisites
 
-Please apply this [schema](src/main/resources/asset-index-schema.sql) to your SQL database.
+The schema is created by the control plane's [migration scripts](../../../../../migrations/controlplane).
 
 ## Entity Diagram
 

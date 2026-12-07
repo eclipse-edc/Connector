@@ -19,14 +19,12 @@ import org.eclipse.edc.connector.store.sql.participantcontext.SqlParticipantCont
 import org.eclipse.edc.connector.store.sql.participantcontext.schema.postgres.PostgresDialectStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.spi.monitor.ConsoleMonitor;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
 import org.eclipse.edc.transaction.local.LocalDataSourceRegistry;
 import org.eclipse.edc.transaction.local.LocalTransactionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -73,17 +71,12 @@ class SqlParticipantContextStoreConcurrencyTest {
         store = new SqlParticipantContextStore(registry, extension.getDatasourceName(), transactionContext,
                 new JacksonTypeManager()::getMapper, queryExecutor, statements);
 
-        extension.runQuery(TestUtils.getResourceFileContentAsString("participant-context-schema.sql"));
+        extension.migrate("controlplane");
 
         transactionContext.execute(() -> store.create(ParticipantContext.Builder.newInstance()
                 .id(PARTICIPANT_CONTEXT_ID)
                 .identity("did:web:" + PARTICIPANT_CONTEXT_ID)
                 .build()));
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getParticipantContextTable() + " CASCADE");
     }
 
     @Test

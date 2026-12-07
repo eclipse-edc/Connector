@@ -29,7 +29,6 @@ import org.eclipse.edc.connector.controlplane.transfer.spi.types.protocol.Transf
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.protocol.TransferRequestMessage;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.policy.model.PolicyRegistrationTypes;
 import org.eclipse.edc.protocol.spi.ProtocolWebhookResolver;
@@ -106,13 +105,12 @@ class TransferProcessStateMachineMultiReplicaTest {
         dataSourceRegistry = new LocalDataSourceRegistry(transactionContext);
         dataSourceRegistry.register(extension.getDatasourceName(), extension.getDataSourceRegistry().resolve(extension.getDatasourceName()));
 
-        extension.runQuery(TestUtils.getResourceFileContentAsString("transfer-process-schema.sql"));
+        extension.migrate("controlplane");
     }
 
     @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
+    void tearDown() {
         replicas.forEach(TransferProcessManagerImpl::stop);
-        extension.runQuery("DROP TABLE " + statements.getTransferProcessTableName() + " CASCADE");
     }
 
     @Test

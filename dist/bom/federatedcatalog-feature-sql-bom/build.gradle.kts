@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Bayerische Motoren Werke Aktiengesellschaft (BMW AG) - initial API and implementation
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
@@ -22,6 +23,5 @@ dependencies {
     api(project(":extensions:common:sql:sql-core"))
     api(project(":extensions:common:sql:sql-pool:sql-pool-apache-commons"))
     api(project(":extensions:common:transaction:transaction-local"))
-    api(project(":extensions:common:sql:sql-bootstrapper"))
     api(libs.postgres)
 }

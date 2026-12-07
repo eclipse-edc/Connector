@@ -7,13 +7,12 @@ but might have unexpected side effects!
 
 ## Prerequisites
 
-Please apply this [schema](src/main/resources/jti-validation-schema.sql) to your SQL database.
+The schema is created by the control plane's [migration scripts](../../../../../migrations/controlplane).
 
 ## Migrate to optimized indexes
 
 An index on `expires_at` has been added to `edc_jti_validation`, it supports the periodic deletion of expired entries.
-The statements are part of the schema and are idempotent, so they are applied automatically when
-`edc.sql.schema.autocreate` is enabled. On large existing tables, consider running them manually with
+The statements are part of the [initial migration script](../../../../../migrations/controlplane/V1.0.0__init.sql). On large existing tables, consider running them manually with
 `CREATE INDEX CONCURRENTLY` to avoid blocking writes while the index is built.
 
 ```sql

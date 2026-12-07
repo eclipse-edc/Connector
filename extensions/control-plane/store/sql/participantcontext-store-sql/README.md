@@ -7,7 +7,7 @@ but might have unexpected side effects!
 
 ## Prerequisites
 
-Please apply this [schema](src/main/resources/participant-context-schema.sql) to your SQL database.
+The schema is created by the control plane's [migration scripts](../../../../../migrations/controlplane).
 
 ## Migrate to optimized indexes
 

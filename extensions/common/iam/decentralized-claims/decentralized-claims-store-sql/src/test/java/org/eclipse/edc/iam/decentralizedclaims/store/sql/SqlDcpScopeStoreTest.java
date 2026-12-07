@@ -20,10 +20,8 @@ import org.eclipse.edc.iam.decentralizedclaims.store.sql.schema.BaseSqlDcpScopeS
 import org.eclipse.edc.iam.decentralizedclaims.store.sql.schema.postgres.PostgresDcpScopeStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -39,13 +37,7 @@ class SqlDcpScopeStoreTest extends DcpScopeStoreTestBase {
         sqlStore = new SqlDcpScopeStore(setupExtension.getDataSourceRegistry(), setupExtension.getDatasourceName(),
                 setupExtension.getTransactionContext(), sqlStatements, new JacksonTypeManager()::getMapper, queryExecutor);
 
-        var schema = TestUtils.getResourceFileContentAsString("dcp-scope-schema.sql");
-        setupExtension.runQuery(schema);
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension setupExtension) {
-        setupExtension.runQuery("DROP TABLE " + sqlStatements.getTableName() + " CASCADE");
+        setupExtension.migrate("controlplane");
     }
 
     @Override

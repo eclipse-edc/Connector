@@ -19,7 +19,6 @@ import org.eclipse.edc.connector.policy.monitor.store.sql.schema.PolicyMonitorSt
 import org.eclipse.edc.connector.policy.monitor.store.sql.schema.PostgresPolicyMonitorStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.spi.monitor.ConsoleMonitor;
 import org.eclipse.edc.spi.query.Criterion;
 import org.eclipse.edc.sql.QueryExecutor;
@@ -27,7 +26,6 @@ import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
 import org.eclipse.edc.transaction.local.LocalDataSourceRegistry;
 import org.eclipse.edc.transaction.local.LocalTransactionContext;
 import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -83,12 +81,7 @@ class SqlPolicyMonitorStoreConcurrencyTest {
         // DefaultDataSourceRegistry.resolve() hands back the raw DataSource, which the local registry then enlists
         dataSourceRegistry.register(extension.getDatasourceName(), extension.getDataSourceRegistry().resolve(extension.getDatasourceName()));
 
-        extension.runQuery(TestUtils.getResourceFileContentAsString("policy-monitor-schema.sql"));
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getPolicyMonitorTable() + " CASCADE");
+        extension.migrate("controlplane");
     }
 
     @Test

@@ -382,7 +382,7 @@ public class CatalogApiV4EndToEndTest {
 
         @RegisterExtension
         @Order(0)
-        static PostgresqlEndToEndExtension postgres = new PostgresqlEndToEndExtension();
+        static PostgresqlEndToEndExtension postgres = new PostgresqlEndToEndExtension().withMigrations("controlplane");
 
         @RegisterExtension
         static RuntimeExtension runtime = ComponentRuntimeExtension.Builder.newInstance()
