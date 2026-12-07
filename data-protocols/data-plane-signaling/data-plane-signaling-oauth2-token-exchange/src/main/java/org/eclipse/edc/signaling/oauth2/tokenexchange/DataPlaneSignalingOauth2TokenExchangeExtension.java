@@ -22,8 +22,10 @@ import org.eclipse.edc.runtime.metamodel.annotation.Inject;
 import org.eclipse.edc.runtime.metamodel.annotation.Setting;
 import org.eclipse.edc.signaling.oauth2.tokenexchange.logic.FileWorkloadCredentialSource;
 import org.eclipse.edc.signaling.oauth2.tokenexchange.logic.Oauth2TokenExchangeSignalingAuthorization;
+import org.eclipse.edc.signaling.oauth2.tokenexchange.logic.TokenExchangeBroker;
 import org.eclipse.edc.signaling.oauth2.tokenexchange.logic.WorkloadCredentialSource;
 import org.eclipse.edc.signaling.spi.authorization.SignalingAuthorizationRegistry;
+import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
@@ -35,6 +37,7 @@ import org.eclipse.edc.token.spi.TokenValidationRulesRegistry;
 import org.eclipse.edc.token.spi.TokenValidationService;
 
 import java.time.Clock;
+import java.util.stream.Stream;
 
 import static org.eclipse.edc.signaling.oauth2.tokenexchange.DataPlaneSignalingOauth2TokenExchangeExtension.NAME;
 
@@ -61,6 +64,29 @@ public class DataPlaneSignalingOauth2TokenExchangeExtension implements ServiceEx
     @Setting(description = "The audience requested for the exchanged token. Must match the token-exchange service's configured audience.",
             key = "edc.dps.oauth2.tokenexchange.audience", defaultValue = DEFAULT_AUDIENCE)
     private String audience;
+
+    @Setting(description = "If true, the token exchange broker and the requested resource are taken from this runtime's configuration, " +
+            "and data plane registrations must name the same broker. If false, they are taken from the data plane registrations: " +
+            "only use this when data planes are registered by trusted parties.",
+            key = "edc.dps.oauth2.tokenexchange.broker.enforce", defaultValue = "true")
+    private boolean enforceBroker;
+
+    @Setting(description = "The RFC 8693 token exchange endpoint of the broker to which the workload credential is sent",
+            key = "edc.dps.oauth2.tokenexchange.endpoint", required = false)
+    private String brokerEndpoint;
+
+    @Setting(description = "The expected 'iss' claim of the tokens minted by the token exchange broker",
+            key = "edc.dps.oauth2.tokenexchange.issuer", required = false)
+    private String brokerIssuer;
+
+    @Setting(description = "The JWKS endpoint of the token exchange broker",
+            key = "edc.dps.oauth2.tokenexchange.jwksuri", required = false)
+    private String brokerJwksUri;
+
+    @Setting(description = "The resource requested from the token exchange broker for a data plane. Must contain the placeholder " +
+            Oauth2TokenExchangeSignalingAuthorization.PARTICIPANT_CONTEXT_PLACEHOLDER + ", replaced by the participant context id of the data plane.",
+            key = "edc.dps.oauth2.tokenexchange.resource", defaultValue = Oauth2TokenExchangeSignalingAuthorization.PARTICIPANT_CONTEXT_PLACEHOLDER)
+    private String resourceTemplate;
 
     @Inject
     private SignalingAuthorizationRegistry signalingAuthorizationRegistry;
@@ -91,9 +117,32 @@ public class DataPlaneSignalingOauth2TokenExchangeExtension implements ServiceEx
         tokenValidationRulesRegistry.addRule(VALIDATION_RULES_CONTEXT, new ExpirationIssuedAtValidationRule(clock, 0, false));
         tokenValidationRulesRegistry.addRule(VALIDATION_RULES_CONTEXT, new ClaimIsPresentRule("scope"));
 
+        var broker = broker();
+        if (enforceBroker) {
+            if (!resourceTemplate.contains(Oauth2TokenExchangeSignalingAuthorization.PARTICIPANT_CONTEXT_PLACEHOLDER)) {
+                throw new EdcException("The setting 'edc.dps.oauth2.tokenexchange.resource' must contain %s, so that each participant context requests its own resource"
+                        .formatted(Oauth2TokenExchangeSignalingAuthorization.PARTICIPANT_CONTEXT_PLACEHOLDER));
+            }
+        } else {
+            monitor.warning("The token exchange broker and resource are taken from data plane registrations ('edc.dps.oauth2.tokenexchange.broker.enforce' is false): " +
+                    "only use this when data planes are registered by trusted parties");
+        }
+
         signalingAuthorizationRegistry.register(new Oauth2TokenExchangeSignalingAuthorization(oauth2Client,
                 tokenValidationService, tokenValidationRulesRegistry, keyParserRegistry, workloadCredentialSource(),
-                monitor, audience, scope));
+                monitor, audience, scope, enforceBroker, broker, resourceTemplate));
+    }
+
+    private TokenExchangeBroker broker() {
+        var configured = Stream.of(brokerEndpoint, brokerIssuer, brokerJwksUri).filter(value -> value != null && !value.isBlank()).count();
+        if (configured == 0) {
+            return null;
+        }
+        if (configured < 3) {
+            throw new EdcException("The token exchange broker is configured partially: 'edc.dps.oauth2.tokenexchange.endpoint', " +
+                    "'edc.dps.oauth2.tokenexchange.issuer' and 'edc.dps.oauth2.tokenexchange.jwksuri' must be set together");
+        }
+        return new TokenExchangeBroker(brokerEndpoint, brokerIssuer, brokerJwksUri);
     }
 
     private WorkloadCredentialSource workloadCredentialSource() {

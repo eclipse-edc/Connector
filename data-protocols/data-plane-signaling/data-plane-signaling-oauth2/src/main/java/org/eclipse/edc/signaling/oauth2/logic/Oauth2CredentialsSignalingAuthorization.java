@@ -145,23 +145,6 @@ public class Oauth2CredentialsSignalingAuthorization implements SignalingAuthori
     }
 
     /**
-     * Obtains an OAuth2 access token for the given {@link AuthorizationProfile} and returns it as
-     * an {@code Authorization: Bearer <token>} header.
-     *
-     * <p>Uses the OAuth2 Client Credentials grant via {@link Oauth2Client#requestToken}. The
-     * {@code profile} must contain {@code tokenEndpoint}, {@code clientId}, and
-     * {@code clientSecret} entries in its {@link AuthorizationProfile#properties()} map.
-     *
-     * @param profile the authorization profile of the target Data Plane instance
-     * @return a successful {@link Result} containing the {@link Header} to attach to the outgoing
-     *         request, or a failed result if the token request fails
-     */
-    @Override
-    public Result<Header> evaluate(AuthorizationProfile profile) {
-        return evaluate(null, profile);
-    }
-
-    /**
      * Obtains a token with the client credentials of the profile. The client secret is resolved from the vault partition
      * of the participant context when the profile refers to it by {@code clientSecretAlias}, otherwise it is read from the
      * profile, as stored by earlier versions.
@@ -225,7 +208,7 @@ public class Oauth2CredentialsSignalingAuthorization implements SignalingAuthori
      * authorization profiles, but the signature of the incoming tokens is then not verified, so a warning is logged.
      */
     @Override
-    public Result<Void> validate(String dataPlaneId, AuthorizationProfile authorizationProfile) {
+    public Result<Void> validate(String participantContextId, String dataPlaneId, AuthorizationProfile authorizationProfile) {
         var properties = authorizationProfile.properties() != null ? authorizationProfile.properties() : Map.<String, Object>of();
         // the alias is set by the control plane itself, a registration must not refer to another secret of the vault
         if (properties.containsKey(CLIENT_SECRET_ALIAS)) {

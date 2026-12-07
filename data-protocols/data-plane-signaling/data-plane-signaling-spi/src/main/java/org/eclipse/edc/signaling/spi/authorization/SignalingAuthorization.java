@@ -41,34 +41,25 @@ public interface SignalingAuthorization {
     Result<String> isAuthorized(Function<String, String> headerGetter, AuthorizationProfile authorizationProfile);
 
     /**
-     * Produces the outgoing authorization header value for a given {@link AuthorizationProfile}.
-     *
-     * @param authorizationProfile the profile describing the target endpoint's auth requirements
-     * @return a successful {@link Result} containing the {@link Header} to attach, or a failed result
-     */
-    Result<Header> evaluate(AuthorizationProfile authorizationProfile);
-
-    /**
-     * Produces the outgoing authorization header value for a Data Plane instance of the given participant context. Use
-     * this variant when the profile refers to secrets stored in the participant context's vault partition.
+     * Produces the outgoing authorization header value for a Data Plane instance of the given participant context.
      *
      * @param participantContextId the participant context of the Data Plane instance
      * @param authorizationProfile the profile describing the target endpoint's auth requirements
      * @return a successful {@link Result} containing the {@link Header} to attach, or a failed result
      */
-    default Result<Header> evaluate(String participantContextId, AuthorizationProfile authorizationProfile) {
-        return evaluate(authorizationProfile);
-    }
+    Result<Header> evaluate(String participantContextId, AuthorizationProfile authorizationProfile);
 
     /**
-     * Validates the authorization profile of a Data Plane instance that is being registered. A failure rejects the
-     * registration. Implementations may log a warning for a profile that is valid but weakens the authorization.
+     * Validates the authorization profile of a Data Plane instance of the given participant context that is being
+     * registered. A failure rejects the registration. Implementations may log a warning for a profile that is valid but
+     * weakens the authorization.
      *
+     * @param participantContextId the participant context of the Data Plane instance
      * @param dataPlaneId          the id of the Data Plane instance
      * @param authorizationProfile the authorization profile of the Data Plane instance
      * @return a successful {@link Result} if the profile can be used, a failed result describing the problem otherwise
      */
-    default Result<Void> validate(String dataPlaneId, AuthorizationProfile authorizationProfile) {
+    default Result<Void> validate(String participantContextId, String dataPlaneId, AuthorizationProfile authorizationProfile) {
         return Result.success();
     }
 

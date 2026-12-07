@@ -116,10 +116,18 @@ class TokenExchangeSignalingEndToEndTest {
         return ConfigFactory.fromMap(Map.of("dataplane.authorization", "oauth2_token_exchange"));
     }
 
+    /**
+     * The control planes only exchange their workload credential at the configured broker, and request the resource of
+     * their participant context, which the stub broker names {@code urn:dps:principal:<id>}.
+     */
     private static Config tokenExchangeConfig() {
         return ConfigFactory.fromMap(Map.of(
                 "edc.dps.oauth2.tokenexchange.subjecttokenpath", WORKLOAD_CREDENTIAL_PATH,
-                "edc.dps.oauth2.tokenexchange.audience", AUDIENCE
+                "edc.dps.oauth2.tokenexchange.audience", AUDIENCE,
+                "edc.dps.oauth2.tokenexchange.endpoint", BROKER.tokenExchangeEndpoint(),
+                "edc.dps.oauth2.tokenexchange.issuer", BROKER.issuer(),
+                "edc.dps.oauth2.tokenexchange.jwksuri", BROKER.jwksUri(),
+                "edc.dps.oauth2.tokenexchange.resource", "urn:dps:principal:{participantContextId}"
         ));
     }
 

@@ -39,9 +39,29 @@ party.
 
 | Setting                                         | Description                                                                                                                                               |
 |-------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `edc.dps.oauth2.tokenexchange.endpoint`         | the broker's RFC 8693 token exchange endpoint, to which the workload credential is sent                                                                   |
+| `edc.dps.oauth2.tokenexchange.issuer`           | the expected `iss` claim of tokens minted by the broker                                                                                                   |
+| `edc.dps.oauth2.tokenexchange.jwksuri`          | the broker's JWKS endpoint                                                                                                                                |
+| `edc.dps.oauth2.tokenexchange.resource`         | the resource requested for a data plane, defaults to `{participantContextId}`. Must contain `{participantContextId}`, replaced by the data plane's participant context id |
+| `edc.dps.oauth2.tokenexchange.broker.enforce`   | default `true`, see [The broker is part of the configuration](#the-broker-is-part-of-the-configuration)                                                 |
 | `edc.dps.oauth2.tokenexchange.subjecttokenpath` | path to the file holding the workload credential. Defaults to the projected ServiceAccount token at `/var/run/secrets/kubernetes.io/serviceaccount/token` |
 | `edc.dps.oauth2.tokenexchange.scope`            | default scope requested when the profile carries none                                                                                                     |
 | `edc.dps.oauth2.tokenexchange.audience`         | default audience requested when the profile carries none. Must match the audience the token exchange service is configured with                           |
+
+## The broker is part of the configuration
+
+The workload credential identifies the runtime itself, so it is only sent to the broker configured with
+`edc.dps.oauth2.tokenexchange.endpoint`, `.issuer` and `.jwksuri`, which must be set together:
+
+- a data plane registration must name that broker in its `tokenExchangeEndpoint`, `issuer` and `jwksUri`, otherwise it
+  is rejected. Without a configured broker, `oauth2_token_exchange` registrations are rejected;
+- the `resource` requested for a data plane is resolved from its participant context with
+  `edc.dps.oauth2.tokenexchange.resource`. A registration may omit `resource`, or set the resolved value;
+- inbound tokens are verified against the configured issuer and JWKS endpoint.
+
+Setting `edc.dps.oauth2.tokenexchange.broker.enforce=false` takes the broker and the resource from the data plane
+registrations instead, as in earlier versions. Only use it when data planes are registered by trusted parties: a
+registration then decides where the workload credential is sent.
 
 Exchanged tokens are not cached: every outbound signaling request performs a fresh exchange. The workload credential is
 re-read from disk each time, so rotation by the kubelet or the SPIFFE agent is picked up.

@@ -74,14 +74,14 @@ class AuthorizationProfileHandlerTest {
         void shouldFail_whenProfileInvalid() {
             var profile = new AuthorizationProfile("type", Map.of());
             when(registry.findByType("type")).thenReturn(authorization);
-            when(authorization.validate(any(), any())).thenReturn(Result.failure("missing property"));
+            when(authorization.validate(any(), any(), any())).thenReturn(Result.failure("missing property"));
 
             var result = handler.prepare(instance(profile));
 
             assertThat(result).isFailed();
             assertThat(result.reason()).isEqualTo(ServiceFailure.Reason.BAD_REQUEST);
             assertThat(result.getFailureDetail()).isEqualTo("missing property");
-            verify(authorization).validate("dp-id", profile);
+            verify(authorization).validate("pc-id", "dp-id", profile);
             verify(authorization, never()).prepare(any(), any(), any());
         }
 
@@ -90,7 +90,7 @@ class AuthorizationProfileHandlerTest {
             var profile = new AuthorizationProfile("type", Map.of("secret", "value"));
             var prepared = new AuthorizationProfile("type", Map.of("secretAlias", "alias"));
             when(registry.findByType("type")).thenReturn(authorization);
-            when(authorization.validate(any(), any())).thenReturn(Result.success());
+            when(authorization.validate(any(), any(), any())).thenReturn(Result.success());
             when(authorization.prepare(any(), any(), any())).thenReturn(Result.success(prepared));
 
             var result = handler.prepare(instance(profile));
@@ -106,7 +106,7 @@ class AuthorizationProfileHandlerTest {
         @Test
         void shouldFailUnexpected_whenProfileCannotBePrepared() {
             when(registry.findByType("type")).thenReturn(authorization);
-            when(authorization.validate(any(), any())).thenReturn(Result.success());
+            when(authorization.validate(any(), any(), any())).thenReturn(Result.success());
             when(authorization.prepare(any(), any(), any())).thenReturn(Result.failure("vault not available"));
 
             var result = handler.prepare(instance(new AuthorizationProfile("type", Map.of())));
