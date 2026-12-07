@@ -28,7 +28,7 @@ dependencies {
     testImplementation(project(":core:common:lib:core-lib"))
     testImplementation(project(":extensions:common:json-ld"))
 
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.awaitility)
     testImplementation(testFixtures(project(":extensions:common:sql:sql-test-fixtures")))
     testImplementation(project(":extensions:common:transaction:transaction-local"))

@@ -31,7 +31,7 @@ dependencies {
     testImplementation(project(":core:control-plane:control-plane-core"))
     testImplementation(project(":extensions:common:http"))
     testImplementation(project(":core:common:junit"))
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.awaitility)
     testImplementation(testFixtures(project(":extensions:common:http:jersey-core")))
 }

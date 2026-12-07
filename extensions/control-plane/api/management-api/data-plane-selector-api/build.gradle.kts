@@ -29,7 +29,7 @@ dependencies {
     testImplementation(testFixtures(project(":core:common:lib:core-lib")))
     testImplementation(project(":core:common:junit"))
     testImplementation(testFixtures(project(":extensions:common:http:jersey-core")))
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
 }
 
 edcBuild {

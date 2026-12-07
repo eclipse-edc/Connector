@@ -23,7 +23,7 @@ dependencies {
     testImplementation(project(":spi:core-spi"))
     testImplementation(project(":core:common:lib:core-lib"))
     testImplementation(project(":extensions:common:json-ld"))
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
 }
 
 edcBuild {

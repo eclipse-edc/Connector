@@ -23,7 +23,7 @@ dependencies {
     testImplementation(project(":extensions:common:json-ld"))
     testImplementation(project(":core:common:connector-core"))
 
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.awaitility)
     testImplementation(libs.wiremock)
     testImplementation(libs.opentelemetry.proto)

@@ -28,7 +28,7 @@ dependencies {
     testImplementation(project(":core:common:lib:core-lib"))
     testImplementation(testFixtures(project(":core:common:lib:core-lib")))
     testImplementation(testFixtures(project(":extensions:common:http:jersey-core")))
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.awaitility)
 }
 

@@ -19,7 +19,7 @@ plugins {
 dependencies {
     testImplementation(libs.awaitility)
     testImplementation(libs.junit.platform.launcher)
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.wiremock)
     testImplementation(project(":core:common:junit"))

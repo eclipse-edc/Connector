@@ -32,7 +32,7 @@ dependencies {
     testImplementation(project(":core:common:junit"))
     testImplementation(project(":core:common:runtime-core"))
 
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
 
     testFixturesApi(project(":core:common:lib:core-lib"))
     testFixturesApi(project(":core:common:junit"))

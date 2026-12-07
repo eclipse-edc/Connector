@@ -33,7 +33,7 @@ dependencies {
     testImplementation(project(":core:common:lib:core-lib"))
     testImplementation(project(":core:common:junit"))
     testImplementation(project(":extensions:common:http"))
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(project(":extensions:common:iam:iam-mock"))
     testImplementation(project(":data-protocols:dsp:dsp-lib"))
     testImplementation(project(":data-protocols:dsp:dsp-2025:dsp-catalog-2025:dsp-catalog-transform-2025"))

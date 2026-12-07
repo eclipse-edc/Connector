@@ -28,7 +28,7 @@ dependencies {
     implementation(libs.jakarta.annotation)
 
     testImplementation(testFixtures(project(":extensions:common:http:jersey-core")))
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.awaitility)
 }
 
