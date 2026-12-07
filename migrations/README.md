@@ -10,6 +10,10 @@ The scripts are plain SQL for PostgreSQL and are applied with [Flyway](https://g
 migration container, outside the runtime. See the decision record about
 [database migrations](../docs/developer/decision-records/2026-12-07-database-migrations) for the details.
 
+With every release, the scripts of a component are attached to the
+[GitHub release](https://github.com/eclipse-edc/Connector/releases) as `<component>-migrations-<version>.tar.gz`, e.g.
+`controlplane-migrations-1.0.0.tar.gz`. The archive contains all scripts up to that version at its root.
+
 ## Rules
 
 - scripts are named `V<version>__<description>.sql`, where the version is the EDC release the script belongs to, e.g.
