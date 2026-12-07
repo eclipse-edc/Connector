@@ -24,6 +24,7 @@ import org.eclipse.edc.runtime.metamodel.annotation.Inject;
 import org.eclipse.edc.runtime.metamodel.annotation.Provider;
 import org.eclipse.edc.runtime.metamodel.annotation.Setting;
 import org.eclipse.edc.runtime.metamodel.annotation.Settings;
+import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.system.Hostname;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
@@ -48,6 +49,9 @@ public class DspApiBaseConfigurationExtension implements ServiceExtension {
 
     static final String DEFAULT_PROTOCOL_PATH = "/api/protocol";
     static final int DEFAULT_PROTOCOL_PORT = 8282;
+    static final String DSP_CALLBACK_VIRTUAL = "edc.dsp.callback.virtual";
+    @Deprecated(since = "1.0.0")
+    static final String DEPRECATED_PROTOCOL_VIRTUAL = "web.http." + ApiContext.PROTOCOL + ".virtual";
 
     @Setting(description = "Configures endpoint for reaching the Protocol API in the form \"<hostname:protocol.port/protocol.path>\"", key = "edc.dsp.callback.address", required = false)
     private String callbackAddress;
@@ -66,6 +70,8 @@ public class DspApiBaseConfigurationExtension implements ServiceExtension {
     @Inject
     private JsonLd jsonLd;
 
+    private boolean virtual;
+
     @Override
     public String name() {
         return NAME;
@@ -73,6 +79,8 @@ public class DspApiBaseConfigurationExtension implements ServiceExtension {
 
     @Override
     public void initialize(ServiceExtensionContext context) {
+        virtual = resolveVirtual(context.getMonitor());
+
         var portMapping = new PortMapping(ApiContext.PROTOCOL, apiConfiguration.port(), apiConfiguration.path());
         portMappingRegistry.register(portMapping);
 
@@ -96,7 +104,18 @@ public class DspApiBaseConfigurationExtension implements ServiceExtension {
 
     private @NotNull String defaultWebhookAddress() {
         var basePath = format("http://%s:%s%s", hostname.get(), apiConfiguration.port(), apiConfiguration.path());
-        return apiConfiguration.virtual() ? basePath + "/%s" : basePath;
+        return virtual ? basePath + "/%s" : basePath;
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean resolveVirtual(Monitor monitor) {
+        var deprecatedVirtual = apiConfiguration.deprecatedVirtual();
+        if (deprecatedVirtual != null) {
+            monitor.warning("Setting %s is deprecated, use %s instead".formatted(DEPRECATED_PROTOCOL_VIRTUAL, DSP_CALLBACK_VIRTUAL));
+        }
+        return ofNullable(apiConfiguration.virtual())
+                .or(() -> ofNullable(deprecatedVirtual))
+                .orElse(false);
     }
 
     @Settings
@@ -105,9 +124,11 @@ public class DspApiBaseConfigurationExtension implements ServiceExtension {
             int port,
             @Setting(key = "web.http." + ApiContext.PROTOCOL + ".path", description = "Path for " + ApiContext.PROTOCOL + " api context", defaultValue = DEFAULT_PROTOCOL_PATH)
             String path,
-            @Setting(key = "web.http." + ApiContext.PROTOCOL + ".virtual", description = "Fill the participant context param in the protocol path in case the callback address is not configured", defaultValue = "false")
-            boolean virtual
-
+            @Setting(key = DSP_CALLBACK_VIRTUAL, description = "Append the participant context placeholder to the default protocol callback address (default false). Only used when edc.dsp.callback.address is not configured", required = false)
+            Boolean virtual,
+            @Deprecated(since = "1.0.0")
+            @Setting(key = DEPRECATED_PROTOCOL_VIRTUAL, description = "Deprecated, use " + DSP_CALLBACK_VIRTUAL, required = false)
+            Boolean deprecatedVirtual
     ) {
 
     }

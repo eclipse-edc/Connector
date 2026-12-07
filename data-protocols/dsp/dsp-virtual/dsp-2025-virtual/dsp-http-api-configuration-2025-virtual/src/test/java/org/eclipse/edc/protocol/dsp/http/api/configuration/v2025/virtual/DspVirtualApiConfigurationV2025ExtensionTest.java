@@ -79,7 +79,7 @@ class DspVirtualApiConfigurationV2025ExtensionTest {
         assertThatThrownBy(() -> extension.initialize(context))
                 .isInstanceOf(EdcException.class)
                 .hasMessageContaining("edc.dsp.callback.address")
-                .hasMessageContaining("web.http.protocol.virtual");
+                .hasMessageContaining("edc.dsp.callback.virtual");
 
         verify(registry, never()).registerDefault(any());
     }

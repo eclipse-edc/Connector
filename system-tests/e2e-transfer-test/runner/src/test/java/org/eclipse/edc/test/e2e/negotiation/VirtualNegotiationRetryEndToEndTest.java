@@ -124,7 +124,7 @@ class VirtualNegotiationRetryEndToEndTest {
         return ConfigFactory.fromMap(Map.of(
                 "edc.iam.oauth2.jwks.url", "https://example.com/jwks",
                 "edc.iam.oauth2.issuer", "test-issuer",
-                "web.http.protocol.virtual", "true",
+                "edc.dsp.callback.virtual", "true",
                 "edc.dataspace.enable.profiles.all", "true"
         ));
     }

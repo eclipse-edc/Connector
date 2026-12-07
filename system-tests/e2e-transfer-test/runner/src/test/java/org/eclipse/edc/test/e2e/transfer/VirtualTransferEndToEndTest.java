@@ -61,7 +61,7 @@ class VirtualTransferEndToEndTest {
             {
                 put("edc.iam.oauth2.jwks.url", "https://example.com/jwks");
                 put("edc.iam.oauth2.issuer", "test-issuer");
-                put("web.http.protocol.virtual", "true");
+                put("edc.dsp.callback.virtual", "true");
                 put("edc.dataspace.enable.profiles.all", "true");
             }
         });

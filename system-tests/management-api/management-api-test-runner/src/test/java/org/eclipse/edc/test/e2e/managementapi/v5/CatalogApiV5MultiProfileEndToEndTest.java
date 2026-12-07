@@ -270,7 +270,7 @@ public class CatalogApiV5MultiProfileEndToEndTest {
                             "edc.dataspace.profiles.dsp2025_2.protocol.namespace", "https://w3id.org/dspace/2025/1/",
                             "edc.dataspace.profiles.dsp2025_2.jsonld.context.urls", "https://w3id.org/dspace/2025/1/context.jsonld"
             ));
-            config.put("web.http.protocol.virtual", "true");
+            config.put("edc.dsp.callback.virtual", "true");
             config.put(StateMachineFeature.FEATURE_KEY, StateMachineFeature.TASK);
             return ConfigFactory.fromMap(config);
         }
