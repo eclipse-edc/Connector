@@ -188,8 +188,8 @@ maven/mavencentral/org.apache.xbean/xbean-reflect/3.7, Apache-2.0, approved, cle
 maven/mavencentral/org.apiguardian/apiguardian-api/1.1.2, Apache-2.0, approved, #17641
 maven/mavencentral/org.assertj/assertj-core/3.27.7, Apache-2.0, approved, #17980
 maven/mavencentral/org.awaitility/awaitility/4.2.0, Apache-2.0, approved, #14178
+maven/mavencentral/org.awaitility/awaitility/4.2.2, Apache-2.0, approved, #14178
 maven/mavencentral/org.awaitility/awaitility/4.3.0, Apache-2.0, approved, clearlydefined
-maven/mavencentral/org.awaitility/awaitility/4.4.0, Apache-2.0, approved, #34354
 maven/mavencentral/org.bouncycastle/bcpkix-jdk18on/1.87, MIT, approved, #33207
 maven/mavencentral/org.bouncycastle/bcprov-jdk18on/1.85.2, MIT AND CC0-1.0, approved, #30066
 maven/mavencentral/org.bouncycastle/bcprov-jdk18on/1.87, MIT AND CC0-1.0, approved, #33208
