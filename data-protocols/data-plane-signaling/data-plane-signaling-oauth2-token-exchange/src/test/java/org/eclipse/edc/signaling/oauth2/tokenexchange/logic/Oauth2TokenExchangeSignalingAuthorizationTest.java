@@ -124,7 +124,7 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
         void shouldReturnBearerHeaderAndSendTokenExchangeParameters() {
             stubExchange("exchanged-jwt");
 
-            var result = authorization().evaluate(profile());
+            var result = authorization().evaluate("pc-id", profile());
 
             assertThat(result.succeeded()).isTrue();
             assertThat(result.getContent().key()).isEqualTo("Authorization");
@@ -149,7 +149,7 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
         void shouldPreferProfileAudienceOverConfiguredDefault() {
             stubExchange("exchanged-jwt");
 
-            authorization().evaluate(profile(prop("audience", "profile-only-audience")));
+            authorization().evaluate("pc-id", profile(prop("audience", "profile-only-audience")));
 
             var captor = ArgumentCaptor.forClass(Oauth2CredentialsRequest.class);
             verify(oauth2Client).requestToken(captor.capture());
@@ -160,7 +160,7 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
         void shouldFallBackToConfiguredAudience_whenProfileHasNone() {
             stubExchange("exchanged-jwt");
 
-            var result = authorization().evaluate(profile(prop("audience", null)));
+            var result = authorization().evaluate("pc-id", profile(prop("audience", null)));
 
             assertThat(result.succeeded()).isTrue();
             var captor = ArgumentCaptor.forClass(Oauth2CredentialsRequest.class);
@@ -172,7 +172,7 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
         void shouldPreferProfileScopeOverDefault() {
             stubExchange("exchanged-jwt");
 
-            authorization().evaluate(profile(prop("scope", "profile-scope")));
+            authorization().evaluate("pc-id", profile(prop("scope", "profile-scope")));
 
             var captor = ArgumentCaptor.forClass(Oauth2CredentialsRequest.class);
             verify(oauth2Client).requestToken(captor.capture());
@@ -182,7 +182,7 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
         @ParameterizedTest
         @ValueSource(strings = {"tokenExchangeEndpoint", "resource"})
         void shouldFail_whenMandatoryPropertyIsMissing(String property) {
-            var result = authorization().evaluate(profile(prop(property, null)));
+            var result = authorization().evaluate("pc-id", profile(prop(property, null)));
 
             assertThat(result.failed()).isTrue();
             assertThat(result.getFailureDetail()).contains(property);
@@ -191,7 +191,7 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
 
         @Test
         void shouldFail_whenScopeIsNeitherOnProfileNorConfigured() {
-            var result = authorization(DEFAULT_AUDIENCE, null).evaluate(profile());
+            var result = authorization(DEFAULT_AUDIENCE, null).evaluate("pc-id", profile());
 
             assertThat(result.failed()).isTrue();
             assertThat(result.getFailureDetail()).contains("scope");
@@ -204,7 +204,7 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
                     tokenValidationRulesRegistry, keyParserRegistry, () -> Result.failure("no such file"),
                     monitor, DEFAULT_AUDIENCE, DEFAULT_SCOPE);
 
-            var result = authorization.evaluate(profile());
+            var result = authorization.evaluate("pc-id", profile());
 
             assertThat(result.failed()).isTrue();
             assertThat(result.getFailureDetail()).contains("no such file");
@@ -215,7 +215,7 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
         void shouldFail_whenExchangeFails() {
             when(oauth2Client.requestToken(any())).thenReturn(Result.failure("broker unavailable"));
 
-            var result = authorization().evaluate(profile());
+            var result = authorization().evaluate("pc-id", profile());
 
             assertThat(result.failed()).isTrue();
             assertThat(result.getFailureDetail()).contains("broker unavailable");
@@ -226,8 +226,8 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
             stubExchange("exchanged-jwt");
             var authorization = authorization();
 
-            authorization.evaluate(profile());
-            authorization.evaluate(profile());
+            authorization.evaluate("pc-id", profile());
+            authorization.evaluate("pc-id", profile());
 
             verify(oauth2Client, times(2)).requestToken(any());
             assertThat(workloadCredentialReads).hasValue(2);
@@ -369,13 +369,13 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
 
         @Test
         void shouldSucceed_whenProfileComplete() {
-            assertThat(authorization().validate("dp-id", profile()).succeeded()).isTrue();
+            assertThat(authorization().validate("pc-id", "dp-id", profile()).succeeded()).isTrue();
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"jwksUri", "issuer", "tokenExchangeEndpoint", "resource"})
         void shouldFail_whenMandatoryPropertyMissing(String property) {
-            var result = authorization().validate("dp-id", profile(prop(property, null)));
+            var result = authorization().validate("pc-id", "dp-id", profile(prop(property, null)));
 
             assertThat(result.failed()).isTrue();
             assertThat(result.getFailureDetail()).contains("Mandatory property '%s' is missing".formatted(property));
@@ -383,10 +383,114 @@ class Oauth2TokenExchangeSignalingAuthorizationTest {
 
         @Test
         void shouldFail_whenInlineJwks() {
-            var result = authorization().validate("dp-id", profile(prop("jwks", Map.of("keys", List.of()))));
+            var result = authorization().validate("pc-id", "dp-id", profile(prop("jwks", Map.of("keys", List.of()))));
 
             assertThat(result.failed()).isTrue();
             assertThat(result.getFailureDetail()).contains("Inline 'jwks' is not permitted");
+        }
+    }
+
+    @Nested
+    class EnforcedBroker {
+
+        private static final String PARTICIPANT_CONTEXT_ID = "tenant-a";
+        private static final String RESOURCE_TEMPLATE = "urn:principal:{participantContextId}";
+        private static final String TENANT_RESOURCE = "urn:principal:tenant-a";
+        private static final String OTHER_URL = "https://attacker.example.com/token";
+
+        private Oauth2TokenExchangeSignalingAuthorization enforced(TokenExchangeBroker broker) {
+            return new Oauth2TokenExchangeSignalingAuthorization(oauth2Client, tokenValidationService,
+                    tokenValidationRulesRegistry, keyParserRegistry, () -> Result.success("workload-credential"),
+                    monitor, DEFAULT_AUDIENCE, DEFAULT_SCOPE, true, broker, RESOURCE_TEMPLATE);
+        }
+
+        private Oauth2TokenExchangeSignalingAuthorization enforced() {
+            return enforced(new TokenExchangeBroker(ENDPOINT, ISSUER, JWKS_URI));
+        }
+
+        @Test
+        void validate_shouldSucceed_whenProfileNamesConfiguredBrokerAndResource() {
+            var result = enforced().validate(PARTICIPANT_CONTEXT_ID, "dp-id", profile(prop("resource", TENANT_RESOURCE)));
+
+            assertThat(result.succeeded()).isTrue();
+        }
+
+        @Test
+        void validate_shouldSucceed_whenProfileHasNoResource() {
+            var result = enforced().validate(PARTICIPANT_CONTEXT_ID, "dp-id", profile(prop("resource", null)));
+
+            assertThat(result.succeeded()).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"tokenExchangeEndpoint", "issuer", "jwksUri"})
+        void validate_shouldFail_whenProfileNamesAnotherBroker(String property) {
+            var result = enforced().validate(PARTICIPANT_CONTEXT_ID, "dp-id",
+                    profile(prop("resource", TENANT_RESOURCE), prop(property, OTHER_URL)));
+
+            assertThat(result.failed()).isTrue();
+            assertThat(result.getFailureDetail()).contains("'%s'".formatted(property)).contains("configured token exchange broker");
+        }
+
+        @Test
+        void validate_shouldFail_whenResourceIsAnotherParticipantContext() {
+            var result = enforced().validate(PARTICIPANT_CONTEXT_ID, "dp-id", profile(prop("resource", "urn:principal:tenant-b")));
+
+            assertThat(result.failed()).isTrue();
+            assertThat(result.getFailureDetail()).contains("'resource'");
+        }
+
+        @Test
+        void validate_shouldFail_whenNoBrokerIsConfigured() {
+            var result = enforced(null).validate(PARTICIPANT_CONTEXT_ID, "dp-id", profile(prop("resource", TENANT_RESOURCE)));
+
+            assertThat(result.failed()).isTrue();
+            assertThat(result.getFailureDetail()).contains("requires the token exchange broker to be configured");
+        }
+
+        @Test
+        void evaluate_shouldUseConfiguredEndpointAndResolvedResource_whateverTheProfileSays() {
+            stubExchange("exchanged-jwt");
+            var storedProfile = profile(prop("tokenExchangeEndpoint", OTHER_URL), prop("resource", "urn:principal:tenant-b"));
+
+            var result = enforced().evaluate(PARTICIPANT_CONTEXT_ID, storedProfile);
+
+            assertThat(result.succeeded()).isTrue();
+            var captor = ArgumentCaptor.forClass(Oauth2CredentialsRequest.class);
+            verify(oauth2Client).requestToken(captor.capture());
+            assertThat(captor.getValue().getUrl()).isEqualTo(ENDPOINT);
+            assertThat(captor.getValue().getParams()).containsEntry("resource", TENANT_RESOURCE);
+        }
+
+        @Test
+        void evaluate_shouldFail_whenNoBrokerIsConfigured() {
+            var result = enforced(null).evaluate(PARTICIPANT_CONTEXT_ID, profile());
+
+            assertThat(result.failed()).isTrue();
+            verifyNoInteractions(oauth2Client);
+        }
+
+        @Test
+        void isAuthorized_shouldVerifyAgainstConfiguredIssuer_whateverTheProfileSays() {
+            when(tokenValidationRulesRegistry.getRules(any())).thenReturn(List.of());
+            when(tokenValidationService.validate(anyString(), any(PublicKeyResolver.class), anyList()))
+                    .thenReturn(Result.success(ClaimToken.Builder.newInstance().claim("client_id", CALLER_ID).build()));
+
+            var result = enforced().isAuthorized(header -> "Bearer a-token",
+                    profile(prop("issuer", OTHER_URL), prop("jwksUri", OTHER_URL)));
+
+            assertThat(result.succeeded()).isTrue();
+            var captor = ArgumentCaptor.forClass(List.class);
+            verify(tokenValidationService).validate(anyString(), any(PublicKeyResolver.class), captor.capture());
+            assertThat(captor.getValue()).anyMatch(rule -> new IssuerEqualsValidationRule(ISSUER).equals(rule));
+        }
+
+        @Test
+        void isAuthorized_shouldFail_whenNoBrokerIsConfigured() {
+            var result = enforced(null).isAuthorized(header -> "Bearer a-token", profile());
+
+            assertThat(result.failed()).isTrue();
+            verifyNoInteractions(tokenValidationService);
         }
     }
 

@@ -55,7 +55,7 @@ public class AuthorizationProfileHandler {
                     .formatted(profile.type()));
         }
 
-        var validation = authorization.validate(instance.getId(), profile);
+        var validation = authorization.validate(instance.getParticipantContextId(), instance.getId(), profile);
         if (validation.failed()) {
             return ServiceResult.badRequest(validation.getFailureMessages());
         }

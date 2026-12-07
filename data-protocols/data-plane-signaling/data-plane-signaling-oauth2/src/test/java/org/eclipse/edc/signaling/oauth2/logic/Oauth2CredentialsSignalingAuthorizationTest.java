@@ -250,7 +250,7 @@ class Oauth2CredentialsSignalingAuthorizationTest {
                     "clientSecret", "my-client-secret"
             ));
 
-            var result = authorization.evaluate(profile);
+            var result = authorization.evaluate("pc-id", profile);
 
             assertThat(result.succeeded()).isTrue();
             assertThat(result.getContent().key()).isEqualTo("Authorization");
@@ -268,7 +268,7 @@ class Oauth2CredentialsSignalingAuthorizationTest {
                     "clientSecret", "my-client-secret"
             ));
 
-            var result = authorization.evaluate(profile);
+            var result = authorization.evaluate("pc-id", profile);
 
             assertThat(result.failed()).isTrue();
             assertThat(result.getFailureMessages()).anyMatch(msg -> msg.contains("Token endpoint unavailable"));
@@ -285,7 +285,7 @@ class Oauth2CredentialsSignalingAuthorizationTest {
                     "clientSecret", "my-client-secret"
             ));
 
-            authorization.evaluate(profile);
+            authorization.evaluate("pc-id", profile);
 
             verify(oauth2Client).requestToken(any());
         }
@@ -324,7 +324,7 @@ class Oauth2CredentialsSignalingAuthorizationTest {
         void shouldSucceedAndWarn_whenNoKeys() {
             var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of("clientId", "client"));
 
-            var result = authorization.validate("dp-id", profile);
+            var result = authorization.validate("pc-id", "dp-id", profile);
 
             assertThat(result.succeeded()).isTrue();
             verify(monitor).warning(contains("signature of its tokens is not verified"));
@@ -335,7 +335,7 @@ class Oauth2CredentialsSignalingAuthorizationTest {
         void shouldSucceedWithoutWarning_whenKeysConfigured(String keyProperty) {
             var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of(keyProperty, "keys"));
 
-            var result = authorization.validate("dp-id", profile);
+            var result = authorization.validate("pc-id", "dp-id", profile);
 
             assertThat(result.succeeded()).isTrue();
             verify(monitor, never()).warning(anyString());
@@ -435,7 +435,7 @@ class Oauth2CredentialsSignalingAuthorizationTest {
         void validate_shouldFail_whenRegistrationContainsAlias() {
             var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of("clientSecretAlias", "other-secret", "jwksUri", "https://jwks"));
 
-            var result = authorization.validate("dp-id", profile);
+            var result = authorization.validate("pc-id", "dp-id", profile);
 
             assertThat(result.failed()).isTrue();
             assertThat(result.getFailureDetail()).contains("'clientSecretAlias' property is not permitted");
