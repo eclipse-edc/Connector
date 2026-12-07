@@ -19,12 +19,10 @@ import org.eclipse.edc.connector.store.sql.participantcontext.SqlParticipantCont
 import org.eclipse.edc.connector.store.sql.participantcontext.schema.postgres.PostgresDialectStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStore;
 import org.eclipse.edc.participantcontext.spi.store.ParticipantContextStoreTestBase;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -41,13 +39,7 @@ class SqlParticipantContextStoreTest extends ParticipantContextStoreTestBase {
         store = new SqlParticipantContextStore(extension.getDataSourceRegistry(), extension.getDatasourceName(),
                 extension.getTransactionContext(), typeManager::getMapper, queryExecutor, statements);
 
-        var schema = TestUtils.getResourceFileContentAsString("participant-context-schema.sql");
-        extension.runQuery(schema);
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getParticipantContextTable() + " CASCADE");
+        extension.migrate("controlplane");
     }
 
     @Override

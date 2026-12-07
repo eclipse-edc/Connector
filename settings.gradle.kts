@@ -14,6 +14,7 @@
  *       Fraunhofer-Gesellschaft zur Förderung der angewandten Forschung e.V. - refactoring
  *       Mercedes-Benz Tech Innovation GmbH - publish public api context into dedicated swagger hub page
  *       Cofinity-X - make DSP versions pluggable
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
@@ -159,7 +160,6 @@ include(":extensions:common:sql:sql-core")
 include(":extensions:common:sql:sql-lease-spi")
 include(":extensions:common:sql:sql-lease")
 include(":extensions:common:sql:sql-lease-core")
-include(":extensions:common:sql:sql-bootstrapper")
 include(":extensions:common:sql:sql-test-fixtures")
 include(":extensions:common:sql:sql-pool:sql-pool-apache-commons")
 include(":extensions:common:transaction")

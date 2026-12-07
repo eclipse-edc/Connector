@@ -4,7 +4,7 @@ Provides SQL persistence for contract definitions.
 
 ## Prerequisites
 
-Please apply this [schema](src/main/resources/contract-definition-schema.sql) to your SQL database.
+The schema is created by the control plane's [migration scripts](../../../../../migrations/controlplane).
 
 ## Entity Diagram
 
@@ -14,8 +14,7 @@ Please apply this [schema](src/main/resources/contract-definition-schema.sql) to
 
 Indexes on the referenced policy ids have been added to `edc_contract_definitions`, they support the lookup of the
 contract definitions referencing a policy within a participant context (e.g. check before policy deletion).
-The statements are part of the schema and are idempotent, so they are applied automatically when
-`edc.sql.schema.autocreate` is enabled. On large existing tables, consider running them manually with
+The statements are part of the [initial migration script](../../../../../migrations/controlplane/V1.0.0__init.sql). On large existing tables, consider running them manually with
 `CREATE INDEX CONCURRENTLY` to avoid blocking writes while the index is built.
 
 ```sql

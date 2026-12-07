@@ -10,3 +10,29 @@ jobs:
     secrets: inherit
     with:
       publish-autodoc: true
+
+  # attaches the SQL migration scripts of every component (one folder under "migrations") to the GitHub release,
+  # as <component>-migrations-<version>.tar.gz with the scripts at the root of the archive
+  Publish-Migration-Scripts:
+    needs: [ Release ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: set-version
+        run: |
+          VERSION=$(echo ${{ github.ref_name }} | cut -d '/' -f 2)
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ steps.set-version.outputs.VERSION }}
+      - name: Package and upload migration scripts
+        run: |
+          for dir in migrations/*/; do
+            component=$(basename "$dir")
+            tar -czf "${component}-migrations-${VERSION}.tar.gz" -C "$dir" $(cd "$dir" && ls *.sql)
+          done
+          gh release upload "v${VERSION}" *-migrations-"${VERSION}".tar.gz --clobber
+        env:
+          VERSION: ${{ steps.set-version.outputs.VERSION }}
+          GH_TOKEN: ${{ github.token }}

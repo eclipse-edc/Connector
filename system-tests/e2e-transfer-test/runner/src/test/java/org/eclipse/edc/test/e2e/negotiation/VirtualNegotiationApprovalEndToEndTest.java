@@ -90,7 +90,7 @@ class VirtualNegotiationApprovalEndToEndTest {
 
     @Order(0)
     @RegisterExtension
-    static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension();
+    static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension().withMigrations("controlplane");
 
     @Order(1)
     @RegisterExtension

@@ -85,7 +85,7 @@ class VirtualTransferEndToEndTest {
         static final NatsEndToEndExtension NATS_EXTENSION = new NatsEndToEndExtension();
         @Order(0)
         @RegisterExtension
-        static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension();
+        static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension().withMigrations("controlplane");
 
         @Order(1)
         @RegisterExtension
@@ -162,7 +162,7 @@ class VirtualTransferEndToEndTest {
 
         @Order(0)
         @RegisterExtension
-        static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension();
+        static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension().withMigrations("controlplane");
 
         @Order(1)
         @RegisterExtension

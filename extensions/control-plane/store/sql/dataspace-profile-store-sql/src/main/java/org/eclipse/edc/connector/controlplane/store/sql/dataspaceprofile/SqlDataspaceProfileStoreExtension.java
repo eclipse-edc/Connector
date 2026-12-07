@@ -26,7 +26,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -55,17 +54,12 @@ public class SqlDataspaceProfileStoreExtension implements ServiceExtension {
     @Inject
     private QueryExecutor queryExecutor;
 
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
-
     @Override
     public void initialize(ServiceExtensionContext context) {
         var store = new SqlDataspaceProfileStore(dataSourceRegistry, dataSourceName, transactionContext,
                 typeManager::getMapper, getStatementImpl(), queryExecutor);
 
         context.registerService(DataspaceProfileStore.class, store);
-
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "dataspace-profile-schema.sql");
     }
 
     private DataspaceProfileStoreStatements getStatementImpl() {

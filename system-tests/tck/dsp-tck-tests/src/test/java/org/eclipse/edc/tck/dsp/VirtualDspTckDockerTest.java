@@ -50,7 +50,7 @@ public class VirtualDspTckDockerTest extends DspTckDockerTest {
 
     @Order(0)
     @RegisterExtension
-    static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension();
+    static final PostgresqlEndToEndExtension POSTGRESQL_EXTENSION = new PostgresqlEndToEndExtension().withMigrations("controlplane");
 
     @Order(0)
     @RegisterExtension

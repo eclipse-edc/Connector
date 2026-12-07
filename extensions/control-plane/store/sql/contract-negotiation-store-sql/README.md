@@ -5,7 +5,7 @@ work but might have unexpected side effects!_**
 
 ## 1. Table schema
 
-see [schema.sql](src/main/resources/contract-negotiation-schema.sql).
+see the control plane's [migration scripts](../../../../../migrations/controlplane).
 
 As an alternative to storing `ContractAgreement`s in a dedicated table, it could also be serialized and stored as column
 in the `contract_negotiation` table. However, we will need to be able to list all contract agreements at some point, so
@@ -31,8 +31,7 @@ encoded in those clauses, offering a fluent Java API.
 ## Migrate to optimized indexes
 
 Indexes supporting participant-scoped queries and the lookup of agreements by asset have been added.
-The statements are part of the schema and are idempotent, so they are applied automatically when
-`edc.sql.schema.autocreate` is enabled. On large existing tables, consider running them manually with
+The statements are part of the [initial migration script](../../../../../migrations/controlplane/V1.0.0__init.sql). On large existing tables, consider running them manually with
 `CREATE INDEX CONCURRENTLY` to avoid blocking writes while the index is built.
 
 ```sql

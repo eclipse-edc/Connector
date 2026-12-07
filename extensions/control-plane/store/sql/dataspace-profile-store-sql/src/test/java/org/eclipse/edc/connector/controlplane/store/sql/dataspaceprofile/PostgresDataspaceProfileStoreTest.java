@@ -18,12 +18,10 @@ import org.eclipse.edc.connector.controlplane.store.sql.dataspaceprofile.store.S
 import org.eclipse.edc.connector.controlplane.store.sql.dataspaceprofile.store.schema.postgres.PostgresDialectStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.protocol.spi.store.DataspaceProfileStore;
 import org.eclipse.edc.protocol.spi.store.DataspaceProfileStoreTestBase;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -43,13 +41,7 @@ class PostgresDataspaceProfileStoreTest extends DataspaceProfileStoreTestBase {
         store = new SqlDataspaceProfileStore(extension.getDataSourceRegistry(), extension.getDatasourceName(),
                 extension.getTransactionContext(), typeManager::getMapper, statements, queryExecutor);
 
-        var schema = TestUtils.getResourceFileContentAsString("dataspace-profile-schema.sql");
-        extension.runQuery(schema);
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getProfileTable() + " CASCADE");
+        extension.migrate("controlplane");
     }
 
     @Override

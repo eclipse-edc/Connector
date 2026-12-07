@@ -10,11 +10,11 @@
  *  Contributors:
  *       Daimler TSS GmbH - Initial API and Implementation
  *       Microsoft Corporation - refactoring
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
 package org.eclipse.edc.connector.controlplane.store.sql.contractdefinition;
-
 
 import org.eclipse.edc.connector.controlplane.contract.spi.offer.store.ContractDefinitionStore;
 import org.eclipse.edc.connector.controlplane.store.sql.contractdefinition.schema.ContractDefinitionStatements;
@@ -27,7 +27,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -37,7 +36,6 @@ import static org.eclipse.edc.sql.SqlPersistenceFeature.POSTGRES;
 @Provides({ ContractDefinitionStore.class })
 @Extension(value = "SQL contract definition store", featureKey = FEATURE_KEY, featureValue = POSTGRES)
 public class SqlContractDefinitionStoreExtension implements ServiceExtension {
-
 
     @Setting(description = "The datasource to be used", defaultValue = DataSourceRegistry.DEFAULT_DATASOURCE, key = "edc.sql.store.contractdefinition.datasource")
     private String dataSourceName;
@@ -57,17 +55,12 @@ public class SqlContractDefinitionStoreExtension implements ServiceExtension {
     @Inject
     private QueryExecutor queryExecutor;
 
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
-
     @Override
     public void initialize(ServiceExtensionContext context) {
         var sqlContractDefinitionStore = new SqlContractDefinitionStore(dataSourceRegistry, dataSourceName, transactionContext,
                 getStatementImpl(), typeManager::getMapper, queryExecutor);
 
         context.registerService(ContractDefinitionStore.class, sqlContractDefinitionStore);
-
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "contract-definition-schema.sql");
     }
 
     private ContractDefinitionStatements getStatementImpl() {

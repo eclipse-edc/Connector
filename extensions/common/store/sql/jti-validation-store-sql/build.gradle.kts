@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Bayerische Motoren Werke Aktiengesellschaft (BMW AG) - initial API and implementation
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
@@ -20,7 +21,6 @@ dependencies {
     api(project(":spi:core-spi"))
 
     implementation(project(":core:common:lib:core-lib"))
-    implementation(project(":extensions:common:sql:sql-bootstrapper"))
     implementation(project(":spi:core-spi"))
     testImplementation(project(":core:common:junit"))
     testImplementation(testFixtures(project(":extensions:common:sql:sql-test-fixtures")))

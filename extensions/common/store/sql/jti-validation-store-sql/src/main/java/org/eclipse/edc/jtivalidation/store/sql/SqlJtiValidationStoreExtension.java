@@ -9,11 +9,11 @@
  *
  *  Contributors:
  *       Bayerische Motoren Werke Aktiengesellschaft (BMW AG) - initial API and implementation
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
 package org.eclipse.edc.jtivalidation.store.sql;
-
 
 import org.eclipse.edc.jtivalidation.store.sql.schema.JtiValidationStoreStatements;
 import org.eclipse.edc.jtivalidation.store.sql.schema.postgres.PostgresDialectStatements;
@@ -26,7 +26,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -55,17 +54,12 @@ public class SqlJtiValidationStoreExtension implements ServiceExtension {
     @Inject
     private TypeManager typeManager;
 
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
-
-
     @Override
     public void initialize(ServiceExtensionContext context) {
         var sqlStore = new SqlJtiValidationStore(dataSourceRegistry, dataSourceName, transactionContext, typeManager::getMapper,
                 getStatementImpl(), queryExecutor, context.getMonitor());
 
         context.registerService(JtiValidationStore.class, sqlStore);
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "jti-validation-schema.sql");
     }
 
     private JtiValidationStoreStatements getStatementImpl() {

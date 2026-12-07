@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Amadeus IT Group - initial API and implementation
+ *       Metaform Systems, Inc. - use the migration scripts in tests
  *
  */
 
@@ -21,10 +22,8 @@ import org.eclipse.edc.connector.controlplane.catalog.spi.Dataset;
 import org.eclipse.edc.crawler.spi.TargetNodeDirectory;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -45,13 +44,7 @@ public class SqlTargetNodeDirectoryTest extends TargetNodeDirectoryTestBase {
         store = new SqlTargetNodeDirectory(extension.getDataSourceRegistry(), extension.getDatasourceName(),
                 extension.getTransactionContext(), typeManager::getMapper, queryExecutor, statements);
 
-        var schema = TestUtils.getResourceFileContentAsString("target-node-directory-schema.sql");
-        extension.runQuery(schema);
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getTargetNodeDirectoryTable());
+        extension.migrate("controlplane");
     }
 
     @Override

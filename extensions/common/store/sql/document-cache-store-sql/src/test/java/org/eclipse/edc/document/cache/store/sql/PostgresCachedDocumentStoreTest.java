@@ -19,10 +19,8 @@ import org.eclipse.edc.document.cache.spi.store.testfixtures.CachedDocumentStore
 import org.eclipse.edc.document.cache.store.sql.schema.postgres.PostgresDialectStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -41,13 +39,7 @@ class PostgresCachedDocumentStoreTest extends CachedDocumentStoreTestBase {
         store = new SqlCachedDocumentStore(extension.getDataSourceRegistry(), extension.getDatasourceName(),
                 extension.getTransactionContext(), typeManager::getMapper, statements, queryExecutor);
 
-        var schema = TestUtils.getResourceFileContentAsString("document-cache-schema.sql");
-        extension.runQuery(schema);
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getTable() + " CASCADE");
+        extension.migrate("controlplane");
     }
 
     @Override

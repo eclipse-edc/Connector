@@ -23,10 +23,8 @@ import org.eclipse.edc.runtime.metamodel.annotation.Inject;
 import org.eclipse.edc.runtime.metamodel.annotation.Provider;
 import org.eclipse.edc.runtime.metamodel.annotation.Setting;
 import org.eclipse.edc.spi.system.ServiceExtension;
-import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -50,8 +48,6 @@ public class SqlPartnerStoreExtension implements ServiceExtension {
     private TypeManager typeManager;
     @Inject
     private QueryExecutor queryExecutor;
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
     @Inject(required = false)
     private PartnerStoreStatements partnerStatements;
     @Inject(required = false)
@@ -60,11 +56,6 @@ public class SqlPartnerStoreExtension implements ServiceExtension {
     @Override
     public String name() {
         return NAME;
-    }
-
-    @Override
-    public void initialize(ServiceExtensionContext context) {
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "partner-schema.sql");
     }
 
     @Provider

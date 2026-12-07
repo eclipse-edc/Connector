@@ -25,7 +25,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -49,8 +48,6 @@ public class SqlCachedDocumentStoreExtension implements ServiceExtension {
     private TypeManager typeManager;
     @Inject
     private QueryExecutor queryExecutor;
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
 
     @Override
     public void initialize(ServiceExtensionContext context) {
@@ -58,8 +55,6 @@ public class SqlCachedDocumentStoreExtension implements ServiceExtension {
                 typeManager::getMapper, getStatementImpl(), queryExecutor);
 
         context.registerService(CachedDocumentStore.class, store);
-
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "document-cache-schema.sql");
     }
 
     private CachedDocumentStoreStatements getStatementImpl() {

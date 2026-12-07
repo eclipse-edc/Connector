@@ -4,7 +4,7 @@ Provides SQL persistence for data plane instances.
 
 ## Prerequisites
 
-Please apply this [schema](src/main/resources/dataplane-instance-schema.sql) to your SQL database.
+The schema is created by the control plane's [migration scripts](../../../../../migrations/controlplane).
 
 ## Migrate to per-participant data plane instance ids
 

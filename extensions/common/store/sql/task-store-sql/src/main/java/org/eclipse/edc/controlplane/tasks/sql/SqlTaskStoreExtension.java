@@ -21,10 +21,8 @@ import org.eclipse.edc.runtime.metamodel.annotation.Inject;
 import org.eclipse.edc.runtime.metamodel.annotation.Provider;
 import org.eclipse.edc.runtime.metamodel.annotation.Setting;
 import org.eclipse.edc.spi.system.ServiceExtension;
-import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -36,7 +34,6 @@ import static org.eclipse.edc.sql.SqlPersistenceFeature.POSTGRES;
 public class SqlTaskStoreExtension implements ServiceExtension {
 
     public static final String NAME = "Tasks SQL Store Extension";
-
 
     @Setting(description = "The datasource to be used", defaultValue = DataSourceRegistry.DEFAULT_DATASOURCE, key = "edc.sql.store.tasks.datasource")
     private String dataSourceName;
@@ -50,13 +47,6 @@ public class SqlTaskStoreExtension implements ServiceExtension {
     private QueryExecutor queryExecutor;
     @Inject(required = false)
     private TaskStatements statements;
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
-
-    @Override
-    public void initialize(ServiceExtensionContext context) {
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "task-schema.sql");
-    }
 
     @Provider
     public TaskStore createSqlStore() {

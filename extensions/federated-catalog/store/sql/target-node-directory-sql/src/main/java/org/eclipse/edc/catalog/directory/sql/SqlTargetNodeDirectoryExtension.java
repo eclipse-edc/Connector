@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Amadeus IT Group - initial API and implementation
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
@@ -25,7 +26,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -51,16 +51,12 @@ public class SqlTargetNodeDirectoryExtension implements ServiceExtension {
     @Inject
     private QueryExecutor queryExecutor;
 
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
-
     @Override
     public void initialize(ServiceExtensionContext context) {
         typeManager.registerTypes(TargetNode.class);
         var targetNodeDirectory = new SqlTargetNodeDirectory(dataSourceRegistry, dataSourceName, trxContext,
                 typeManager::getMapper, queryExecutor, getStatementImpl());
         context.registerService(TargetNodeDirectory.class, targetNodeDirectory);
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "target-node-directory-schema.sql");
     }
 
     /**

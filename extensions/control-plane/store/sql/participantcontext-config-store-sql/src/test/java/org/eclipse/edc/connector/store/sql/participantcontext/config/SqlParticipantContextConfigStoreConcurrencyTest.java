@@ -17,14 +17,12 @@ package org.eclipse.edc.connector.store.sql.participantcontext.config;
 import org.eclipse.edc.connector.store.sql.participantcontext.config.schema.postgres.PostgresDialectStatementsConfig;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.participantcontext.spi.config.model.ParticipantContextConfiguration;
 import org.eclipse.edc.spi.monitor.ConsoleMonitor;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
 import org.eclipse.edc.transaction.local.LocalDataSourceRegistry;
 import org.eclipse.edc.transaction.local.LocalTransactionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,12 +68,7 @@ class SqlParticipantContextConfigStoreConcurrencyTest {
         store = new SqlParticipantContextConfigStore(registry, extension.getDatasourceName(), transactionContext,
                 new JacksonTypeManager()::getMapper, queryExecutor, statements);
 
-        extension.runQuery(TestUtils.getResourceFileContentAsString("participant-context-config-schema.sql"));
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getParticipantContextConfigTable() + " CASCADE");
+        extension.migrate("controlplane");
     }
 
     @Test

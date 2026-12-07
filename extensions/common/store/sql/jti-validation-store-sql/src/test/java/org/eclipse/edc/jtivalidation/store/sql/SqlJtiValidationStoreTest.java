@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Bayerische Motoren Werke Aktiengesellschaft (BMW AG) - initial API and implementation
+ *       Metaform Systems, Inc. - use the migration scripts in tests
  *
  */
 
@@ -17,12 +18,10 @@ package org.eclipse.edc.jtivalidation.store.sql;
 import org.eclipse.edc.jtivalidation.store.sql.schema.BaseSqlDialectStatements;
 import org.eclipse.edc.jtivalidation.store.sql.schema.postgres.PostgresDialectStatements;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.jwt.validation.jti.JtiValidationStore;
 import org.eclipse.edc.jwt.validation.jti.JtiValidationStoreTestBase;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.ObjectMapper;
@@ -41,15 +40,8 @@ public class SqlJtiValidationStoreTest extends JtiValidationStoreTestBase {
     void setUp(PostgresqlStoreSetupExtension extension, QueryExecutor queryExecutor) {
         store = new SqlJtiValidationStore(extension.getDataSourceRegistry(), extension.getDatasourceName(),
                 extension.getTransactionContext(), ObjectMapper::new, statements, queryExecutor, mock());
-        var schema = TestUtils.getResourceFileContentAsString("jti-validation-schema.sql");
-        extension.runQuery(schema);
+        extension.migrate("controlplane");
     }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getJtiValidationTable() + " CASCADE");
-    }
-
 
     @Override
     protected JtiValidationStore getStore() {

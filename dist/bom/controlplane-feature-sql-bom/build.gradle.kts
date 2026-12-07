@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Bayerische Motoren Werke Aktiengesellschaft (BMW AG) - initial API and implementation
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
@@ -32,7 +33,6 @@ dependencies {
 
     // other SQL dependencies - not strictly necessary, but could come in handy for BOM users
     api(project(":extensions:common:sql:sql-core"))
-    api(project(":extensions:common:sql:sql-bootstrapper"))
     api(project(":extensions:common:sql:sql-lease"))
     api(project(":extensions:common:sql:sql-lease-core"))
     api(project(":extensions:common:sql:sql-pool:sql-pool-apache-commons"))

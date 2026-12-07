@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Bayerische Motoren Werke Aktiengesellschaft (BMW AG) - initial API and implementation
+ *       Metaform Systems, Inc. - use the migration scripts in tests
  *
  */
 
@@ -193,7 +194,7 @@ public class BomSmokeTests {
         private static final String VAULT_TOKEN = "root";
 
         @RegisterExtension
-        static final PostgresqlEndToEndExtension POSTGRES = new PostgresqlEndToEndExtension();
+        static final PostgresqlEndToEndExtension POSTGRES = new PostgresqlEndToEndExtension().withMigrations("controlplane");
 
         private static VaultContainer<?> vault;
         private static GenericContainer<?> nats;

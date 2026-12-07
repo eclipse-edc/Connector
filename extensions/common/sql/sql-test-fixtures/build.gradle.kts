@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Cofinity-X - Initial build file
+ *       Metaform Systems, Inc. - apply the migration scripts with Flyway
  *
  */
 
@@ -24,6 +25,8 @@ dependencies {
     testFixturesImplementation(project(":extensions:common:sql:sql-lease"))
 
     testFixturesImplementation(libs.postgres)
+    testFixturesImplementation(libs.flyway.core)
+    testFixturesRuntimeOnly(libs.flyway.database.postgresql)
     testFixturesImplementation(libs.testcontainers.junit)
     testFixturesImplementation(libs.testcontainers.postgres)
 }

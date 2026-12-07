@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       ZF Friedrichshafen AG - Initial API and Implementation
+ *       Metaform Systems, Inc. - remove the schema bootstrapper
  *
  */
 
@@ -26,7 +27,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
@@ -54,8 +54,6 @@ public class SqlPolicyStoreExtension implements ServiceExtension {
 
     @Inject
     private QueryExecutor queryExecutor;
-    @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
 
     @Override
     public void initialize(ServiceExtensionContext context) {
@@ -64,8 +62,6 @@ public class SqlPolicyStoreExtension implements ServiceExtension {
                 typeManager::getMapper, getStatementImpl(), queryExecutor);
 
         context.registerService(PolicyDefinitionStore.class, sqlPolicyStore);
-
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "policy-definition-schema.sql");
     }
 
     /**

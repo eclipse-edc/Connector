@@ -9,6 +9,7 @@
  *
  *  Contributors:
  *       Microsoft Corporation - initial API and implementation
+ *       Metaform Systems, Inc. - use the migration scripts in tests
  *
  */
 
@@ -19,12 +20,10 @@ import org.eclipse.edc.connector.controlplane.contract.spi.testfixtures.negotiat
 import org.eclipse.edc.connector.controlplane.store.sql.contractnegotiation.store.schema.postgres.PostgresDialectStatements;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.ComponentTest;
-import org.eclipse.edc.junit.testfixtures.TestUtils;
 import org.eclipse.edc.policy.model.PolicyRegistrationTypes;
 import org.eclipse.edc.sql.QueryExecutor;
 import org.eclipse.edc.sql.testfixtures.PostgresqlStoreSetupExtension;
 import org.eclipse.edc.sql.testfixtures.RowLeaseUtil;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -61,15 +60,8 @@ class PostgresContractNegotiationStoreTest extends ContractNegotiationStoreTestB
         store = new SqlContractNegotiationStore(extension.getDataSourceRegistry(), extension.getDatasourceName(),
                 extension.getTransactionContext(), manager::getMapper, statements, queryExecutor, CONNECTOR_NAME, clock);
 
-        var schema = TestUtils.getResourceFileContentAsString("contract-negotiation-schema.sql");
-        extension.runQuery(schema);
+        extension.migrate("controlplane");
         leaseUtil = new RowLeaseUtil(extension.getTransactionContext(), extension::getConnection, statements, statements.getContractNegotiationTable(), clock);
-    }
-
-    @AfterEach
-    void tearDown(PostgresqlStoreSetupExtension extension) {
-        extension.runQuery("DROP TABLE " + statements.getContractNegotiationTable() + " CASCADE");
-        extension.runQuery("DROP TABLE " + statements.getContractAgreementTable() + " CASCADE");
     }
 
     @Override

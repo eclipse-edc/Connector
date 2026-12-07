@@ -11,6 +11,7 @@ cloudEvents = "5.1.0"
 dataplane-sdk = "1.2.1"
 edc = "1.0.0-SNAPSHOT"
 failsafe = "3.3.2"
+flyway = "13.13.0"
 jackson = "3.3.0"
 jackson-annotations = "2.23"
 jakarta-annotation = "3.0.0"
@@ -54,6 +55,8 @@ edc-junit-base = { module = "org.eclipse.edc:junit-base", version.ref = "edc" }
 edc-runtime-spi = { module = "org.eclipse.edc:runtime-spi", version.ref = "edc" }
 failsafe-core = { module = "dev.failsafe:failsafe", version.ref = "failsafe" }
 failsafe-okhttp = { module = "dev.failsafe:failsafe-okhttp", version.ref = "failsafe" }
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson-annotations" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson" }
 jackson-datatype-jakarta-jsonp = { module = "tools.jackson.datatype:jackson-datatype-jakarta-jsonp", version.ref = "jackson" }
