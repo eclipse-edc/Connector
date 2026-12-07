@@ -13,9 +13,11 @@ Starting with version 1.0, EDC provides versioned SQL migration scripts for the 
 - the scripts are applied with the open source edition of [Flyway](https://github.com/flyway/flyway);
 - the migration runs outside the EDC runtime, in a short-lived container (sidecar) that runs before the runtime
   starts, e.g. as an init container or a Job on Kubernetes;
-- there is one generic migration image for all components, built by the
-  [Platform Images](https://github.com/eclipse-cfm/platform-images) repository. It contains only the migration tool,
-  and the scripts of a component are mounted into it.
+- there are three migration images, one per component, built by the
+  [Platform Images](https://github.com/eclipse-cfm/platform-images) repository. Each contains the migration tool and
+  the scripts of its component;
+- to make that possible, every component publishes its migration scripts on GitHub as a zip or tar archive with every
+  release.
 
 The Schema Bootstrapper (`edc.sql.schema.autocreate`) is removed. It is replaced by a migration extension that applies
 the migration scripts and is used solely for testing.
@@ -77,23 +79,25 @@ All candidates run plain SQL against PostgreSQL. Only Flyway meets all other req
 Flyway has two drawbacks, and both can be handled:
 
 - **The official image does not fit**: it bundles a JRE and all JDBC drivers, is several hundred megabytes large and
-  runs as root. EDC therefore builds its own slim image, see [Migration image](#migration-image).
+  runs as root. EDC therefore builds its own slim images, see [Migration images](#migration-images).
 - **It is controlled by a single vendor (Redgate)**: some features, notably undo migrations, are paid only, and the
   vendor decides the roadmap. EDC does not need them, as migrations are forward-only. The scripts are plain SQL
   without Flyway-specific features, so switching tools means renaming files and baselining databases, not rewriting
   SQL.
 
-### One generic migration image
+### One migration image per component
 
-The scripts are owned by the components, while the tool is the same for all of them. One image that receives the
-scripts through a volume is built, scanned and updated once, independently of the component releases. Adopters with
-their own SQL stores can use it for their scripts as well.
+An image that already contains the scripts of its component runs as it is: operators do not have to obtain the scripts
+and get them into a volume, and tool and scripts cannot be combined wrongly. The scripts are owned by the components,
+while the images are built in the Platform Images repository. Publishing the scripts as an archive connects the two
+without a build dependency between the repositories.
 
 ## Approach
 
 ### Migration scripts
 
-- the scripts of a component live in a `migrations` folder in its repository and are released with it;
+- the scripts of a component live in a `migrations` folder in its repository and are released with it. Every release
+  publishes them on GitHub as a zip or tar archive;
 - they are named `V<version>__<description>.sql`, where the version is the semantic version of the EDC release the
   script belongs to, e.g. `V1.0.0__init.sql` and `V1.0.1__<description>.sql`;
 - a release that changes the schema of a component has exactly one script. A release that does not has none;
@@ -116,27 +120,27 @@ and have the same schema.
 
 - an upgrade applies all scripts between the current and the target version in order, also across several releases;
 - scripts are not applied selectively or out of order. The Flyway options for that (`outOfOrder`,
-  `ignoreMigrationPatterns`, `cherryPick` and the like) are not used, and the migration image does not offer them;
+  `ignoreMigrationPatterns`, `cherryPick` and the like) are not used, and the migration images do not offer them;
 - Flyway validates the history before it migrates and fails if an applied script is missing or modified, or if a
   script below the current version of the database was not applied;
 - Flyway orders versions numerically part by part, so `1.0.10` comes after `1.0.9`.
 
-### Migration image
+### Migration images
 
-The Platform Images repository builds its own slim image: a JRE, the open source Flyway command-line tool and the
-PostgreSQL JDBC driver, running as a non-root user. This keeps the image small and its content and security patches
-under the control of the project. The image expects:
+The Platform Images repository builds three slim images, one each for the control plane, IdentityHub and
+IssuerService. Every image contains a JRE, the open source Flyway command-line tool, the PostgreSQL JDBC driver and
+the migration scripts of its component, and runs as a non-root user. This keeps the images small and their content
+and security patches under the control of the project.
 
-- the scripts of exactly one component, mounted into the location that Flyway reads migrations from;
+The image build downloads the script archive of the component release from GitHub. An image therefore belongs to one
+version of its component and contains all scripts up to that version. It expects:
+
 - the JDBC URL and the database credentials as environment variables;
 - optionally the schema and the history table, see
   [Components that share a database](#components-that-share-a-database).
 
 The container runs `migrate` and exits. A non-zero exit code means the migration failed and the runtime must not be
-started.
-
-How the scripts get into the volume is up to the deployment, e.g. a ConfigMap, an OCI artifact or image volume, or a
-small image that only carries the scripts. An example with a runtime will be provided along with the image.
+started. An example with a runtime will be provided along with the images.
 
 ### Components that share a database
 
@@ -194,8 +198,8 @@ __We recommend to nuke-and-pave the DB before installing EDC v1.0.__
   of what was applied, and it executes DDL at every start of every replica.
 - **Run the migration in the runtime (as an extension)**: nothing extra to deploy, but with the disadvantages listed
   in the rationale.
-- **One migration image per component with the scripts baked in**: nothing to mount, but every component version needs
-  its own image build and release. It can still be built on top of the generic image where needed.
+- **One generic migration image with the scripts mounted**: only one image to build and maintain, but every deployment
+  has to obtain the scripts and get them into a volume, and nothing ties the scripts to the image.
 - **Publish the scripts only and leave the tooling to adopters**: every adopter and downstream project (e.g. CX-VE,
   JAD, MVD) would build the same tooling again.
 
@@ -212,12 +216,14 @@ __We recommend to nuke-and-pave the DB before installing EDC v1.0.__
 - there is no rollback: operators take a backup before an upgrade, and a faulty migration is fixed with a new one;
 - deployments need an additional step and a database user with DDL privileges. Downstream projects (CX-VE, JAD, MVD)
   have to adopt the migration container;
-- the project maintains the migration image (JRE, Flyway, JDBC driver), including updates and Eclipse IP checks;
+- the project maintains three migration images (JRE, Flyway, JDBC driver), including updates and Eclipse IP checks,
+  and builds them for every component release;
+- the release process of every component has to publish the migration scripts as an archive;
 - Flyway is controlled by a single vendor. Should that become a problem, golang-migrate is the fallback;
 - schema changes that are incompatible with the previous runtime version cause downtime during a rolling upgrade,
   unless they are split over several releases (first add, later remove);
-- downstream distributions with their own SQL stores provide their own migrations, using the same image with a
-  separate history table.
+- downstream distributions with their own SQL stores provide their own migrations and their own image for them, with
+  a separate history table.
 - data migration: EDC will make a best-effort attempt to migrate data from the previous version to the new one, but will
   ultimately **not** guarantee it. Schema changes that make data migration impossible are marked with the
   `breaking-change` label. 
