@@ -24,6 +24,6 @@ dependencies {
     testFixturesApi(project(":core:common:lib:core-lib"))
     testFixturesApi(testFixtures(project(":core:common:lib:core-lib")))
 
-    testFixturesImplementation(libs.restAssured)
+    testFixturesImplementation(libs.bundles.restAssured)
     testFixturesImplementation(libs.awaitility)
 }

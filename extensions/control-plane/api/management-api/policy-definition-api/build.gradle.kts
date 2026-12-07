@@ -36,7 +36,7 @@ dependencies {
     testImplementation(testFixtures(project(":extensions:common:http:jersey-core")))
     testImplementation(project(":core:common:junit"))
     testImplementation(libs.awaitility)
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
 }
 
 edcBuild {

@@ -29,7 +29,7 @@ dependencies {
     testImplementation(project(":data-protocols:dsp:dsp-http-spi"))
     testImplementation(project(":data-protocols:dsp:dsp-2025:dsp-spi-2025"))
 
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.awaitility)
 
     testRuntimeOnly(project(":extensions:common:iam:iam-mock"))

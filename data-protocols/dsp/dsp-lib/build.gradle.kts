@@ -31,9 +31,9 @@ dependencies {
     testImplementation(project(":data-protocols:dsp:dsp-2025:dsp-spi-2025"))
     testImplementation(project(":extensions:common:json-ld"))
     testImplementation(testFixtures(project(":extensions:common:http:jersey-core")))
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
 
     testFixturesApi(project(":core:common:junit"))
     testFixturesImplementation(testFixtures(project(":extensions:common:http:jersey-core")))
-    testFixturesImplementation(libs.restAssured)
+    testFixturesImplementation(libs.bundles.restAssured)
 }

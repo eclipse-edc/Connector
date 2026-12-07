@@ -25,7 +25,7 @@ dependencies {
     implementation(libs.jetty.ee10.servlet)
     implementation(libs.jetty.websocket)
 
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(project(":core:common:junit"));
 
 }

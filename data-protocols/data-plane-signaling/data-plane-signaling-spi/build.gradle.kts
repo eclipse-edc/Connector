@@ -21,7 +21,7 @@ dependencies {
     api(project(":spi:core-spi"))
     api(project(":spi:control-plane-spi"))
 
-    testFixturesImplementation(libs.restAssured)
+    testFixturesImplementation(libs.bundles.restAssured)
     testFixturesImplementation(libs.awaitility)
     testFixturesImplementation(project(":core:common:junit"))
     testFixturesImplementation(libs.wiremock) {

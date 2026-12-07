@@ -54,7 +54,7 @@ dependencies {
     testImplementation(testFixtures(project(":extensions:common:sql:sql-test-fixtures")))
     testImplementation(libs.awaitility)
     testImplementation(libs.wiremock)
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.junit.pioneer)
 
     testRuntimeOnly(libs.jersey.common) // needs the RuntimeDelegate

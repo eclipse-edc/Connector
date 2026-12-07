@@ -85,6 +85,7 @@ opentelemetry-instrumentation-annotations = { module = "io.opentelemetry.instrum
 opentelemetry-proto = { module = "io.opentelemetry.proto:opentelemetry-proto", version.ref = "opentelemetry-proto" }
 parsson = { module = "org.eclipse.parsson:parsson", version.ref = "parsson" }
 restAssured = { module = "io.rest-assured:rest-assured", version.ref = "restAssured" }
+restAssuredJsonPath = { module = "io.rest-assured:json-path-gpath", version.ref = "restAssured" }
 swagger-annotations-jakarta = { module = "io.swagger.core.v3:swagger-annotations-jakarta", version.ref = "swagger" }
 titaniumJsonLd = { module = "com.apicatalog:titanium-json-ld", version.ref = "titanium" }
 testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
@@ -109,6 +110,7 @@ dps-tck = { module = "org.eclipse.dataspacetck.dps:dps-tck", version = "1.3.3" }
 
 [bundles]
 jackson = ["jackson-annotations", "jackson-databind"]
+restAssured = ["restAssured", "restAssuredJsonPath"]
 
 [plugins]
 edc-build = { id = "org.eclipse.edc.edc-build", version = "1.5.6" }

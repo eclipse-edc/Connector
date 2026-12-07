@@ -18,7 +18,7 @@ plugins {
 
 dependencies {
     testImplementation(project(":core:common:junit"))
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.awaitility)
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.nats)

@@ -208,9 +208,7 @@ public class DspCatalogApi2025EndToEndTest {
     @ArgumentsSource(ProtocolVersionContextProvider.class)
     void catalogRequest_shouldReturnError_whenNotAuthorized(String basePath, List<String> context) {
 
-        var authorizationHeader = """
-                {"clientId":"faultyClientId"}"
-                """;
+        var authorizationHeader = "{\"clientId\":\"faultyClientId\"}";
         given()
                 .port(PROTOCOL_PORT)
                 .basePath("/protocol")
@@ -259,9 +257,7 @@ public class DspCatalogApi2025EndToEndTest {
     @ParameterizedTest
     @ArgumentsSource(ProtocolVersionContextProvider.class)
     void catalogRequest_shouldReturnError_whenValidationFails(String basePath, List<String> context) {
-        var authorizationHeader = """
-                {"clientId":"any"}"
-                """;
+        var authorizationHeader = "{\"clientId\":\"any\"}";
         given()
                 .port(PROTOCOL_PORT)
                 .basePath("/protocol")
@@ -288,9 +284,7 @@ public class DspCatalogApi2025EndToEndTest {
     void shouldReturnError_whenDatasetNotFound(String basePath, List<String> context) {
 
         var id = UUID.randomUUID().toString();
-        var authorizationHeader = """
-                {"clientId":"any"}"
-                """;
+        var authorizationHeader = "{\"clientId\":\"any\"}";
         given()
                 .port(PROTOCOL_PORT)
                 .basePath("/protocol")

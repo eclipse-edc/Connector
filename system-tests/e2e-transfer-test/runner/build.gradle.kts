@@ -34,7 +34,7 @@ dependencies {
 
     testImplementation(libs.awaitility)
     testImplementation(libs.postgres)
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
     testImplementation(libs.testcontainers.junit)
     testImplementation(libs.testcontainers.postgres)
     testImplementation(libs.testcontainers.vault)

@@ -15,7 +15,6 @@
 package org.eclipse.edc.protocol.dsp.catalog.http.api.decorator;
 
 import jakarta.json.Json;
-import org.apache.commons.codec.binary.Base64;
 import org.eclipse.edc.json.JsonMapperFactory;
 import org.eclipse.edc.jsonld.TitaniumJsonLd;
 import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
@@ -78,7 +77,7 @@ class Base64ContinuationTokenSerDesTest {
                 .build();
 
         assertThat(serDes.serialize(original)).isSucceeded()
-                .matches(Base64::isBase64)
+                .matches(serialized -> serialized.matches("[A-Za-z0-9_-]+"))
                 .satisfies(serialized -> {
                     assertThat(serDes.deserialize(serialized)).isSucceeded().satisfies(jsonObject -> {
                         assertThat(jsonObject.getJsonArray(EDC_QUERY_SPEC_LIMIT).getJsonObject(0).getInt(VALUE)).isEqualTo(12);

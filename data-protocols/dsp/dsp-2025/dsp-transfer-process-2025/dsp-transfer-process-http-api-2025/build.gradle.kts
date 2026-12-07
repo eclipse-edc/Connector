@@ -35,7 +35,7 @@ dependencies {
     testImplementation(testFixtures(project(":extensions:common:http:jersey-core")))
     testImplementation(testFixtures(project(":data-protocols:dsp:dsp-lib")))
 
-    testImplementation(libs.restAssured)
+    testImplementation(libs.bundles.restAssured)
 }
 
 edcBuild {
