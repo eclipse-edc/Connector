@@ -361,10 +361,53 @@ class Oauth2CredentialsSignalingAuthorizationTest {
             assertThat(result.getContent().type()).isEqualTo("oauth2_client_credentials");
             assertThat(result.getContent().properties())
                     .doesNotContainKey("clientSecret")
-                    .containsEntry("clientSecretAlias", ALIAS)
+                    .containsKey("clientSecretAlias")
                     .containsEntry("clientId", "my-client-id")
                     .containsEntry("tokenEndpoint", "https://auth.example.com/token");
-            verify(vault).storeSecret("pc-id", ALIAS, "my-client-secret");
+            var alias = (String) result.getContent().properties().get("clientSecretAlias");
+            verify(vault).storeSecret("pc-id", alias, "my-client-secret");
+        }
+
+        @Test
+        void prepare_shouldUseDifferentAliases_whenParticipantContextsRegisterSameDataPlaneId() {
+            when(vault.storeSecret(any(), any(), any())).thenReturn(Result.success());
+
+            var aliasA = preparedAlias("participant-a", "dp-id");
+            var aliasB = preparedAlias("participant-b", "dp-id");
+
+            assertThat(aliasA).isNotEqualTo(aliasB);
+            verify(vault).storeSecret("participant-a", aliasA, "my-client-secret");
+            verify(vault).storeSecret("participant-b", aliasB, "my-client-secret");
+        }
+
+        @Test
+        void prepare_shouldUseSameAlias_whenSameDataPlaneRegistersAgain() {
+            when(vault.storeSecret(any(), any(), any())).thenReturn(Result.success());
+
+            assertThat(preparedAlias("pc-id", "dp-id")).isEqualTo(preparedAlias("pc-id", "dp-id"));
+        }
+
+        @Test
+        void prepare_shouldUseDifferentAliases_whenIdsOnlyDifferInHowTheyAreSplit() {
+            when(vault.storeSecret(any(), any(), any())).thenReturn(Result.success());
+
+            assertThat(preparedAlias("a-b", "c")).isNotEqualTo(preparedAlias("a", "b-c"));
+        }
+
+        @Test
+        void prepare_shouldNotPutDataPlaneIdInAlias() {
+            when(vault.storeSecret(any(), any(), any())).thenReturn(Result.success());
+
+            assertThat(preparedAlias("pc-id", "../other/dp-id"))
+                    .startsWith("dataplane-oauth2-client-secret-")
+                    .doesNotContain("/", ".", "dp-id");
+        }
+
+        private String preparedAlias(String participantContextId, String dataPlaneId) {
+            var profile = new AuthorizationProfile("oauth2_client_credentials", Map.of("clientSecret", "my-client-secret"));
+            var result = authorization.prepare(participantContextId, dataPlaneId, profile);
+            assertThat(result.succeeded()).isTrue();
+            return (String) result.getContent().properties().get("clientSecretAlias");
         }
 
         @Test

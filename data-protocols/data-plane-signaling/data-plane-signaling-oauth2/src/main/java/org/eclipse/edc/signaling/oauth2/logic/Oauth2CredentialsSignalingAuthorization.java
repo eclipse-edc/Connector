@@ -31,7 +31,11 @@ import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.token.spi.TokenValidationRulesRegistry;
 import org.eclipse.edc.token.spi.TokenValidationService;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -183,7 +187,9 @@ public class Oauth2CredentialsSignalingAuthorization implements SignalingAuthori
 
     /**
      * Moves the {@code clientSecret} to the vault partition of the participant context, and returns the profile with its
-     * alias instead of the secret.
+     * alias instead of the secret. The alias is derived from the participant context and the data plane id, so that it is
+     * unique per participant context also when vault partitions are not isolated, and stable across registrations of the
+     * same data plane.
      */
     @Override
     public Result<AuthorizationProfile> prepare(String participantContextId, String dataPlaneId, AuthorizationProfile authorizationProfile) {
@@ -192,7 +198,7 @@ public class Oauth2CredentialsSignalingAuthorization implements SignalingAuthori
             return Result.success(authorizationProfile);
         }
 
-        var alias = clientSecretAlias(dataPlaneId);
+        var alias = clientSecretAlias(participantContextId, dataPlaneId);
         return vault.storeSecret(participantContextId, alias, clientSecret)
                 .map(v -> {
                     var stored = new HashMap<>(properties);
@@ -241,8 +247,16 @@ public class Oauth2CredentialsSignalingAuthorization implements SignalingAuthori
         return Result.success((String) properties.get(CLIENT_SECRET));
     }
 
-    private String clientSecretAlias(String dataPlaneId) {
-        return "dataplane-" + dataPlaneId + "-oauth2-client-secret";
+    private String clientSecretAlias(String participantContextId, String dataPlaneId) {
+        // the length prefix keeps the encoding unambiguous, the digest keeps tenant-chosen ids out of the vault path
+        var key = participantContextId.length() + ":" + participantContextId + dataPlaneId;
+        try {
+            var digest = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
+            return "dataplane-oauth2-client-secret-" + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            // every Java platform supports SHA-256
+            throw new IllegalStateException(e);
+        }
     }
 
     private Result<PublicKeyResolver> buildPublicKeyResolver(Map<String, Object> properties) {
