@@ -11,6 +11,18 @@ jobs:
     with:
       publish-autodoc: true
 
+  # the "Release" job is done once the modules are available on Maven Central: the images are released after them
+  Publish-Docker-Images:
+    needs: [ Release ]
+    uses: ./.github/workflows/docker-images.yml
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    with:
+      publish: true
+      release: true
+
   # attaches the SQL migration scripts of every component (one folder under "migrations") to the GitHub release,
   # as <component>-migrations-<version>.tar.gz with the scripts at the root of the archive
   Publish-Migration-Scripts:

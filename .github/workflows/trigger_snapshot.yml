@@ -15,3 +15,15 @@ jobs:
   Publish-Dependencies:
     uses: eclipse-edc/.github/.github/workflows/publish-dependencies.yml@main
     secrets: inherit
+
+  # the images are published together with the snapshot artifacts they are built from
+  Publish-Docker-Images:
+    needs: [ Publish-Snapshot ]
+    if: github.ref == 'refs/heads/main' && github.repository_owner == 'eclipse-edc'
+    uses: ./.github/workflows/docker-images.yml
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    with:
+      publish: true

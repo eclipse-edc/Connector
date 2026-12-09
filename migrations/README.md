@@ -10,6 +10,10 @@ The scripts are plain SQL for PostgreSQL and are applied with [Flyway](https://g
 migration container, outside the runtime. See the decision record about
 [database migrations](../docs/developer/decision-records/2026-12-07-database-migrations) for the details.
 
+The migration container of a component is the image `ghcr.io/eclipse-edc/<component>-migrations`, e.g.
+`ghcr.io/eclipse-edc/controlplane-migrations`. It is built from this folder with every snapshot build and every
+release, see the [Docker images](../launcher/README.md).
+
 With every release, the scripts of a component are attached to the
 [GitHub release](https://github.com/eclipse-edc/Connector/releases) as `<component>-migrations-<version>.tar.gz`, e.g.
 `controlplane-migrations-1.0.0.tar.gz`. The archive contains all scripts up to that version at its root.
