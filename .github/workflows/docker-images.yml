@@ -1,0 +1,206 @@
+#
+#  Copyright (c) 2026 Metaform Systems, Inc.
+#
+#  This program and the accompanying materials are made available under the
+#  terms of the Apache License, Version 2.0 which is available at
+#  https://www.apache.org/licenses/LICENSE-2.0
+#
+#  SPDX-License-Identifier: Apache-2.0
+#
+#  Contributors:
+#       Metaform Systems, Inc. - initial API and implementation
+#
+
+# Builds, tests and scans the Docker images, and publishes them to ghcr.io/eclipse-edc/<image>. See the "Docker Images"
+# decision record and launcher/README.md.
+#
+# - pull requests that touch the images: build, smoke test and scan, nothing is published
+# - snapshot build (called by trigger_snapshot.yml): the tags "latest" and <sha>
+# - release (called by release.yml): the tags <version>, e.g. 1.0.0, and <sha>
+name: Docker Images
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: whether the images are pushed to the registry
+        type: boolean
+        default: false
+      release:
+        description: >-
+          whether this is a release. The workflow then runs on the release branch ("release/<version>") and builds the
+          images from the tag "v<version>"
+        type: boolean
+        default: false
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "launcher/**"
+      - "migrations/**"
+      - "LICENSE"
+      - "dist/bom/controlplane-all-in-one/**"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/docker-images.yml"
+
+permissions:
+  contents: read
+  # push the images to GHCR
+  packages: write
+  # report the findings of the scanner to code scanning
+  security-events: write
+
+env:
+  REGISTRY: ghcr.io
+  NAMESPACE: ghcr.io/eclipse-edc
+
+jobs:
+  Docker-Image:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the runtime image: the shadow JAR of the launcher
+          - image: controlplane
+            title: EDC Control Plane
+            folder: launcher/controlplane
+            gradle-task: ":launcher:controlplane:shadowJar"
+          # the migration image: Flyway and the migration scripts of the component
+          - image: controlplane-migrations
+            title: EDC Control Plane database migrations
+            folder: launcher/migrations
+            build-args: COMPONENT=controlplane
+    # Snapshot builds wait for each other, so that an older build cannot overwrite the "latest" tag of a newer one.
+    # A release does not move a tag and gets its own group: a queued release must not be replaced by a snapshot.
+    concurrency:
+      group: docker-${{ matrix.image }}-${{ inputs.release && 'release' || inputs.publish && 'snapshot' || github.ref }}
+      cancel-in-progress: ${{ !inputs.publish }}
+    steps:
+      - name: Determine the git ref
+        id: ref
+        if: inputs.release
+        run: |
+          version=$(echo "$GITHUB_REF_NAME" | cut -d '/' -f 2)
+          echo "ref=v$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+
+      - name: Determine the version and the tags
+        id: version
+        env:
+          RELEASE: ${{ inputs.release }}
+          IMAGE: ${{ env.NAMESPACE }}/${{ matrix.image }}
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          sha=$(git rev-parse HEAD)
+
+          if [ "$RELEASE" = "true" ]; then
+            case "$version" in
+              *-SNAPSHOT) echo "a release cannot be built from the snapshot version $version" >&2; exit 1 ;;
+            esac
+            tags="$version"
+            ref="refs/tags/v$version"
+          else
+            tags="latest"
+            ref="$GITHUB_REF"
+          fi
+          tags="$tags $sha"
+
+          echo "version: $version, tags: $tags"
+          {
+            echo "version=$version"
+            echo "image=$IMAGE"
+            echo "sha=$sha"
+            echo "ref=$ref"
+            echo "tags<<EOF"
+            for tag in $tags; do echo "$IMAGE:$tag"; done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: eclipse-edc/.github/.github/actions/setup-build@main
+        if: matrix.gradle-task
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        if: matrix.gradle-task
+      - name: Build the runtime
+        if: matrix.gradle-task
+        run: ./gradlew ${{ matrix.gradle-task }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The image of the platform of the runner, for the smoke test and the scan. The published images are built from
+      # the same layers. The build context is the root of the repository, which has the legal documentation of the
+      # images: LICENSE and, for a release, DEPENDENCIES.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.folder }}/Dockerfile
+          build-args: ${{ matrix.build-args }}
+          load: true
+          tags: ${{ matrix.image }}:test
+
+      - name: Smoke test
+        run: ${{ matrix.folder }}/smoke-test.sh ${{ matrix.image }}:test
+
+      # Grype is open source and needs no account. The findings are reported, they do not fail the build: a
+      # vulnerability that is found in the base image after a release must not block the next one
+      - name: Scan the image for vulnerabilities
+        id: scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ matrix.image }}:test
+          output-format: sarif
+          fail-build: false
+
+      # not possible for pull requests from forks, whose token cannot write security events
+      - name: Report the findings to code scanning
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif }}
+          # one category per image, otherwise the results of the images replace each other
+          category: docker-${{ matrix.image }}
+          ref: ${{ steps.version.outputs.ref }}
+          sha: ${{ steps.version.outputs.sha }}
+
+      - name: Log in to GHCR
+        if: inputs.publish
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # the tag of a release is never overwritten
+      - name: Check that the release is not published yet
+        if: inputs.publish && inputs.release
+        env:
+          TAG: ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
+        run: |
+          if docker buildx imagetools inspect "$TAG" > /dev/null 2>&1; then
+            echo "::error::$TAG is already published and is not overwritten"
+            exit 1
+          fi
+
+      # No emulation (QEMU) is needed for the second platform: the Dockerfiles do not run anything on the target
+      # platform.
+      - name: Build and push the image
+        if: inputs.publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.folder }}/Dockerfile
+          build-args: ${{ matrix.build-args }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.version.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=${{ matrix.title }}
+            org.opencontainers.image.vendor=Eclipse Dataspace Components
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/${{ steps.version.outputs.sha }}/launcher/README.md
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.version.outputs.sha }}

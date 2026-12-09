@@ -15,6 +15,7 @@
  *       Mercedes-Benz Tech Innovation GmbH - publish public api context into dedicated swagger hub page
  *       Cofinity-X - make DSP versions pluggable
  *       Metaform Systems, Inc. - remove the schema bootstrapper
+ *       Metaform Systems, Inc. - add the launcher of the control plane image
  *
  */
 
@@ -277,3 +278,6 @@ include(":dist:bom:controlplane-all-in-one")
 include(":dist:bom:federatedcatalog-base-bom")
 include(":dist:bom:federatedcatalog-dcp-bom")
 include(":dist:bom:federatedcatalog-feature-sql-bom")
+
+// runtimes of the Docker images -----------------------------------------------
+include(":launcher:controlplane")

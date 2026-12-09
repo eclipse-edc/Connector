@@ -8,6 +8,16 @@ updates:
       - "dependencies"
       - "github_actions"
 
+  # the base images of the Docker images
+  - package-ecosystem: "docker"
+    directories:
+      - "/launcher/controlplane"
+      - "/launcher/migrations"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+
   - package-ecosystem: "gradle"
     directory: "/"
     schedule:

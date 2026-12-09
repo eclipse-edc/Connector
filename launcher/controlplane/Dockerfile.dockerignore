@@ -1,0 +1,6 @@
+# the build context is the root of the repository, only these files are needed
+*
+!LICENSE
+!DEPENDENCIES
+!launcher/controlplane/NOTICE.md
+!launcher/controlplane/build/libs/controlplane.jar
