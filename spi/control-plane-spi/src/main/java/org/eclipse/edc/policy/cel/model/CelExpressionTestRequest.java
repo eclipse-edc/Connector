@@ -114,7 +114,7 @@ public class CelExpressionTestRequest {
         public CelExpressionTestRequest build() {
             Objects.requireNonNull(entity.leftOperand, "CelExpressionTestRequest leftOperand cannot be null");
             Objects.requireNonNull(entity.expression, "CelExpressionTestRequest expression cannot be null");
-            Objects.requireNonNull(entity.rightOperand, "CelExpressionTestRequest leftOperand cannot be null");
+            Objects.requireNonNull(entity.rightOperand, "CelExpressionTestRequest rightOperand cannot be null");
             Objects.requireNonNull(entity.operator, "CelExpressionTestRequest operator cannot be null");
             return entity;
 

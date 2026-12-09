@@ -14,7 +14,9 @@
 
 package org.eclipse.edc.test.e2e.managementapi.v5;
 
+import jakarta.json.Json;
 import jakarta.json.JsonObject;
+import jakarta.json.JsonValue;
 import org.assertj.core.api.Assertions;
 import org.eclipse.edc.api.authentication.OauthServer;
 import org.eclipse.edc.api.authentication.OauthServerEndToEndExtension;
@@ -41,11 +43,15 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static io.restassured.http.ContentType.JSON;
 import static jakarta.json.Json.createArrayBuilder;
@@ -65,6 +71,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesRegex;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 
 public class CelExpressionApiV5EndToEndTest {
@@ -607,6 +614,39 @@ public class CelExpressionApiV5EndToEndTest {
                     .body(TYPE, is("CelExpressionTestResponse"))
                     .body("error", containsString("key 'agent' is not present in map"))
                     .body("evaluationResult", nullValue());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("rightOperands")
+        void test_rightOperandOfAnyType(String type, JsonValue rightOperand, String operator, String expression, ManagementEndToEndV5TestContext context) {
+            var requestBody = createObjectBuilder()
+                    .add(CONTEXT, jsonLdContext())
+                    .add(TYPE, "CelExpressionTestRequest")
+                    .add("leftOperand", "leftOperand")
+                    .add("expression", expression)
+                    .add("rightOperand", rightOperand)
+                    .add("operator", operator)
+                    .build();
+
+            context.baseRequest(adminToken)
+                    .body(requestBody.toString())
+                    .contentType(JSON)
+                    .post("/v5/celexpressions/test")
+                    .then()
+                    .log().ifValidationFails()
+                    .statusCode(200)
+                    .body(TYPE, is("CelExpressionTestResponse"))
+                    .body("error", nullValue())
+                    .body("evaluationResult", is(true));
+        }
+
+        static Stream<Arguments> rightOperands() {
+            return Stream.of(
+                    arguments("array", createArrayBuilder().add("gold").add("silver").build(), "IS_ANY_OF",
+                            "size(this.rightOperand) == 2 && 'silver' in this.rightOperand"),
+                    arguments("number", Json.createValue(5), "EQ", "this.rightOperand == 5.0"),
+                    arguments("boolean", JsonValue.TRUE, "EQ", "this.rightOperand == true")
+            );
         }
 
         @Test
