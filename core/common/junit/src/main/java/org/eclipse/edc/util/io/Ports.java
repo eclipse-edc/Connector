@@ -28,17 +28,27 @@ import java.util.function.Predicate;
  */
 public final class Ports {
     public static final int MAX_TCP_PORT = 65_535;
+    /**
+     * Default range lower bound: above the well-known ports commonly used by services (e.g. 5432, 8080, 9092).
+     */
+    public static final int DEFAULT_LOWER_BOUND = 10_000;
+    /**
+     * Default range upper bound (exclusive): below the OS ephemeral port range (Linux 32768-60999, macOS/Windows
+     * 49152-65535), that is used to assign local ports to outgoing connections and to publish Docker container ports.
+     */
+    public static final int DEFAULT_UPPER_BOUND = 32_768;
     private static final Random RANDOM = new Random();
     private static final Set<Integer> ALREADY_RETURNED = ConcurrentHashMap.newKeySet();
 
     /**
-     * Gets a free port in the range 1024 - 65535 by trying them randomly.
+     * Gets a free port in the range {@link #DEFAULT_LOWER_BOUND} - {@link #DEFAULT_UPPER_BOUND} by trying them randomly.
+     * The range avoids the OS ephemeral ports, which could be assigned to other sockets between this call and the
+     * moment the port is actually bound.
      *
-     * @return the lower bound.
-     * @throws IllegalArgumentException if no free port is available
+     * @return the free port.
      */
     public static int getFreePort() {
-        return getFreePort(1024);
+        return getFreePort(DEFAULT_LOWER_BOUND, DEFAULT_UPPER_BOUND);
     }
 
     /**

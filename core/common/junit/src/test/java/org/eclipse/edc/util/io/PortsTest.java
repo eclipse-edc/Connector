@@ -30,7 +30,7 @@ class PortsTest {
 
     @Test
     void getFreePort() {
-        assertThat(Ports.getFreePort()).isGreaterThan(MIN_PORT).isLessThan(MAX_PORT);
+        assertThat(Ports.getFreePort()).isGreaterThanOrEqualTo(Ports.DEFAULT_LOWER_BOUND).isLessThan(Ports.DEFAULT_UPPER_BOUND);
     }
 
     @Test
