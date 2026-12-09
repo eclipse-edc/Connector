@@ -72,6 +72,8 @@ class InitiateNegotiationCommandHandlerTest {
 
         assertThat(result).isSucceeded().isNotNull().isInstanceOfSatisfying(ContractNegotiation.class, negotiation -> {
             assertThat(negotiation.getState()).isEqualTo(INITIAL.code());
+            // a state count above 1 makes the state machine treat the new negotiation as a retry and delay it
+            assertThat(negotiation.getStateCount()).isEqualTo(1);
             assertThat(negotiation.getCounterPartyId()).isEqualTo("providerId");
             assertThat(negotiation.getCounterPartyAddress()).isEqualTo(request.getCounterPartyAddress());
             assertThat(negotiation.getProtocol()).isEqualTo(request.getProtocol());
