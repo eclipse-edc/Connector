@@ -75,7 +75,7 @@ public class CelPolicyCoreExtension implements ServiceExtension {
     @Setting(description = "How long (in milliseconds) the registered CEL expressions are kept in memory before they are read from the " +
             "store again. Changes made through this runtime apply immediately, changes made by other replicas within this time. " +
             "0 reads them from the store on every policy evaluation.",
-            key = "edc.policy.cel.expressions.cache.ttl.ms", defaultValue = DEFAULT_EXPRESSIONS_CACHE_TTL_MS + "")
+            key = "edc.policy.cel.cache.ttl.ms", defaultValue = DEFAULT_EXPRESSIONS_CACHE_TTL_MS + "")
     private long expressionsCacheTtlMs;
 
     @Inject
