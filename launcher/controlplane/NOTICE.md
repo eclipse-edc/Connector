@@ -2,7 +2,8 @@
 
 Image: [ghcr.io/eclipse-edc/controlplane](https://github.com/eclipse-edc/Connector/pkgs/container/controlplane)
 
-This image contains the control plane runtime of the Eclipse Dataspace Components (EDC) Connector.
+This image contains the control plane runtime of the Eclipse Dataspace Components (EDC) Connector and the OpenTelemetry
+Java agent.
 
 ## Eclipse Dataspace Components
 
@@ -35,6 +36,10 @@ The runtime contains third-party libraries. They are listed with their licenses 
 [DEPENDENCIES](https://eclipse-edc.github.io/Connector/DEPENDENCIES) file of the project, which is produced with the
 [Eclipse Dash License Tool](https://github.com/eclipse-dash/dash-licenses). The image of a release contains the
 DEPENDENCIES file of that release (`/DEPENDENCIES`).
+
+The image also contains the [OpenTelemetry Java agent](https://github.com/open-telemetry/opentelemetry-java-instrumentation)
+(`/app/opentelemetry-javaagent.jar`), which is licensed under the Apache License, Version 2.0, and bundles third-party
+libraries of its own. Their licenses are part of the agent (`META-INF/licenses` in the JAR).
 
 ## Base Image
 

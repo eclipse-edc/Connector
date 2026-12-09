@@ -12,7 +12,8 @@
 #
 
 # The control plane runtime: the shadow JAR of this module (./gradlew :launcher:controlplane:shadowJar), which contains
-# the all-in-one BOM of the virtual control plane. The build context is the root of the repository:
+# the all-in-one BOM of the virtual control plane, and the OpenTelemetry Java agent, which the same task provides. The
+# build context is the root of the repository:
 #
 #   docker buildx build -f launcher/controlplane/Dockerfile .
 #
@@ -26,6 +27,7 @@ WORKDIR /app
 COPY LICENSE DEPENDENCIE[S] launcher/controlplane/NOTICE.md /
 
 # owned by root and readable by everyone: the runtime does not write to the image
+COPY launcher/controlplane/build/otel/opentelemetry-javaagent.jar /app/opentelemetry-javaagent.jar
 COPY launcher/controlplane/build/libs/controlplane.jar /app/controlplane.jar
 
 # the default port of the web server, more ports are opened through the "web.http.<context>.port" configuration
@@ -39,6 +41,11 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=5 \
 # as OpenShift assigns it
 USER 10001:0
 
-# JVM options, such as memory settings or a Java agent, are passed with JAVA_TOOL_OPTIONS. The exec form makes the JVM
-# the process 1 of the container, so that it receives SIGTERM and shuts down gracefully
-ENTRYPOINT ["java", "-jar", "/app/controlplane.jar"]
+# The OpenTelemetry Java agent is always loaded, but it is switched off by default: without a collector it would log an
+# error for every failed export. OTEL_JAVAAGENT_ENABLED=true activates it, its other OTEL_* environment variables
+# configure it.
+ENV OTEL_JAVAAGENT_ENABLED=false
+
+# JVM options, such as memory settings, are passed with JAVA_TOOL_OPTIONS. The exec form makes the JVM the process 1 of
+# the container, so that it receives SIGTERM and shuts down gracefully
+ENTRYPOINT ["java", "-javaagent:/app/opentelemetry-javaagent.jar", "-jar", "/app/controlplane.jar"]

@@ -36,7 +36,22 @@ application {
     mainClass.set("org.eclipse.edc.boot.system.runtime.BaseRuntime")
 }
 
+// The OpenTelemetry Java agent of the image, in the version of the OpenTelemetry instrumentation that the runtime is
+// built with. It is downloaded from its release, like the agent of the telemetry tests.
+val downloadOtelAgent by tasks.registering {
+    val version = libs.versions.opentelemetry.instrumentation.get()
+    val url = "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v$version/opentelemetry-javaagent.jar"
+    val agentFile = layout.buildDirectory.file("otel/opentelemetry-javaagent.jar")
+    inputs.property("url", url)
+    outputs.file(agentFile)
+    doLast {
+        ant.invokeMethod("get", mapOf("src" to url, "dest" to agentFile.get().asFile))
+    }
+}
+
 tasks.shadowJar {
+    // the image needs both files
+    dependsOn(downloadOtelAgent)
     mergeServiceFiles()
     archiveFileName.set("controlplane.jar")
     duplicatesStrategy = DuplicatesStrategy.INCLUDE

@@ -4,3 +4,4 @@
 !DEPENDENCIES
 !launcher/controlplane/NOTICE.md
 !launcher/controlplane/build/libs/controlplane.jar
+!launcher/controlplane/build/otel/opentelemetry-javaagent.jar
