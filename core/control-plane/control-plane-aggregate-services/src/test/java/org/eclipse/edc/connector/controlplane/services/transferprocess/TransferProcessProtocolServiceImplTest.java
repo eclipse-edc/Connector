@@ -18,7 +18,9 @@ package org.eclipse.edc.connector.controlplane.services.transferprocess;
 
 import org.eclipse.edc.connector.controlplane.contract.spi.negotiation.store.ContractNegotiationStore;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractAgreement;
+import org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiation;
 import org.eclipse.edc.connector.controlplane.contract.spi.validation.ContractValidationService;
+import org.eclipse.edc.connector.controlplane.defaults.storage.contractnegotiation.InMemoryContractNegotiationStore;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolTokenValidator;
 import org.eclipse.edc.connector.controlplane.services.spi.transferprocess.TransferProcessProtocolService;
 import org.eclipse.edc.connector.controlplane.transfer.observe.TransferProcessObservableImpl;
@@ -39,10 +41,12 @@ import org.eclipse.edc.controlplane.DataAddress;
 import org.eclipse.edc.controlplane.ProcessRemoteMessage;
 import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
 import org.eclipse.edc.participant.spi.ParticipantAgent;
+import org.eclipse.edc.participantcontext.spi.identity.ParticipantIdentityResolver;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
+import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.result.ServiceFailure;
 import org.eclipse.edc.spi.result.ServiceResult;
@@ -61,6 +65,7 @@ import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
 import org.mockito.ArgumentCaptor;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -116,6 +121,7 @@ class TransferProcessProtocolServiceImplTest {
     private final DataAddressStore dataAddressStore = mock();
     private final DataFlowController dataFlowController = mock();
     private final TransferProcessProviderFactory transferProcessProviderFactory = mock();
+    private final ParticipantIdentityResolver identityResolver = mock();
     private final ParticipantContext participantContext = ParticipantContext.Builder.newInstance()
             .id("participantContextId")
             .identity("participantId")
@@ -128,8 +134,9 @@ class TransferProcessProtocolServiceImplTest {
         observable.registerListener(listener);
         service = new TransferProcessProtocolServiceImpl(store, transactionContext, negotiationStore, validationService,
                 protocolTokenValidator, observable, mock(), dataFlowController,
-                dataAddressStore, transferProcessProviderFactory);
+                dataAddressStore, transferProcessProviderFactory, identityResolver);
         when(store.save(any())).thenReturn(StoreResult.success());
+        when(identityResolver.getParticipantId(any(), any())).thenReturn("participantId");
     }
 
     @Test
@@ -374,6 +381,103 @@ class TransferProcessProtocolServiceImplTest {
 
     @Nested
     class NotifyRequested {
+
+        @Test
+        void shouldLookUpOnlyAgreementsInWhichParticipantIsProvider() {
+            var tokenRepresentation = tokenRepresentation();
+            var message = transferRequestMessage();
+            when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenReturn(ServiceResult.success(participantAgent()));
+            when(negotiationStore.queryAgreements(any())).thenReturn(Stream.empty());
+
+            var result = service.notifyRequested(participantContext, message, tokenRepresentation);
+
+            assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(NOT_FOUND);
+            verify(identityResolver).getParticipantId("participantContextId", "protocol");
+            var query = ArgumentCaptor.forClass(QuerySpec.class);
+            verify(negotiationStore).queryAgreements(query.capture());
+            assertThat(query.getValue().getFilterExpression()).contains(
+                    criterion("participantContextId", "=", "participantContextId"),
+                    criterion("agreementId", "=", "agreementId"),
+                    criterion("providerId", "=", "participantId"));
+            verifyNoInteractions(transferProcessProviderFactory);
+        }
+
+        @Test
+        void shouldReturnNotFound_whenParticipantIdCannotBeResolved() {
+            var tokenRepresentation = tokenRepresentation();
+            var message = transferRequestMessage();
+            when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenReturn(ServiceResult.success(participantAgent()));
+            when(identityResolver.getParticipantId(any(), any())).thenReturn(null);
+
+            var result = service.notifyRequested(participantContext, message, tokenRepresentation);
+
+            assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(NOT_FOUND);
+            verify(negotiationStore, never()).queryAgreements(any());
+            verifyNoInteractions(transferProcessProviderFactory);
+        }
+
+        @Test
+        void shouldReturnNotFound_whenParticipantIsNotTheProviderOfTheAgreement() {
+            var negotiations = new InMemoryContractNegotiationStore(Clock.systemUTC(), CriterionOperatorRegistryImpl.ofDefaults());
+            negotiations.save(negotiationWith(contractAgreementBuilder().agreementId("agreementId").providerId("counterPartyId")
+                    .consumerId("participantId").participantContextId("participantContextId").build()));
+            var serviceWithStore = new TransferProcessProtocolServiceImpl(store, transactionContext, negotiations, validationService,
+                    protocolTokenValidator, new TransferProcessObservableImpl(), mock(), dataFlowController,
+                    dataAddressStore, transferProcessProviderFactory, identityResolver);
+            var tokenRepresentation = tokenRepresentation();
+            var message = transferRequestMessage();
+            when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenReturn(ServiceResult.success(participantAgent()));
+
+            var result = serviceWithStore.notifyRequested(participantContext, message, tokenRepresentation);
+
+            assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(NOT_FOUND);
+            verifyNoInteractions(transferProcessProviderFactory);
+        }
+
+        @Test
+        void shouldInitiateTransfer_whenParticipantIsTheProviderOfTheAgreement() {
+            var negotiations = new InMemoryContractNegotiationStore(Clock.systemUTC(), CriterionOperatorRegistryImpl.ofDefaults());
+            negotiations.save(negotiationWith(contractAgreementBuilder().agreementId("agreementId").providerId("participantId")
+                    .consumerId("counterPartyId").participantContextId("participantContextId").build()));
+            var serviceWithStore = new TransferProcessProtocolServiceImpl(store, transactionContext, negotiations, validationService,
+                    protocolTokenValidator, new TransferProcessObservableImpl(), mock(), dataFlowController,
+                    dataAddressStore, transferProcessProviderFactory, identityResolver);
+            var tokenRepresentation = tokenRepresentation();
+            var message = transferRequestMessage();
+            when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenReturn(ServiceResult.success(participantAgent()));
+            when(validationService.validateRequest(any(), isA(ContractAgreement.class))).thenReturn(Result.success());
+            when(validationService.validateAgreement(any(ParticipantAgent.class), any())).thenReturn(Result.success(null));
+            when(dataFlowController.transferTypesFor(anyString(), anyString())).thenReturn(Set.of("transferType"));
+            when(store.findAll(any())).thenReturn(Stream.empty());
+            var transferProcess = transferProcess(INITIAL, "transferProcessId");
+            when(transferProcessProviderFactory.create(any(), any(), any(), any())).thenReturn(ServiceResult.success(transferProcess));
+
+            var result = serviceWithStore.notifyRequested(participantContext, message, tokenRepresentation);
+
+            assertThat(result).isSucceeded().isSameAs(transferProcess);
+            verify(transferProcessProviderFactory).create(eq(participantContext), eq(message), argThat(a -> "agreementId".equals(a.getAgreementId())), any());
+        }
+
+        private ContractNegotiation negotiationWith(ContractAgreement agreement) {
+            return ContractNegotiation.Builder.newInstance()
+                    .counterPartyId("counterPartyId")
+                    .counterPartyAddress("http://any")
+                    .protocol("protocol")
+                    .participantContextId("participantContextId")
+                    .contractAgreement(agreement)
+                    .build();
+        }
+
+        private TransferRequestMessage transferRequestMessage() {
+            return TransferRequestMessage.Builder.newInstance()
+                    .consumerPid("consumerPid")
+                    .processId("consumerPid")
+                    .contractId("agreementId")
+                    .protocol("protocol")
+                    .callbackAddress("http://any")
+                    .transferType("transferType")
+                    .build();
+        }
 
         @Test
         void validAgreement_shouldInitiateTransfer() {

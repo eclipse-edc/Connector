@@ -114,7 +114,7 @@ class TransferProcessRetriedMessageTest {
         when(dispatcher.dispatch(any(), any(), any())).thenAnswer(i -> deliver(i.getArgument(2)));
 
         consumerService = new TransferProcessProtocolServiceImpl(store, new NoopTransactionContext(), negotiationStore, validationService,
-                tokenValidator, new TransferProcessObservableImpl(), mock(), mock(), mock(), mock());
+                tokenValidator, new TransferProcessObservableImpl(), mock(), mock(), mock(), mock(), mock());
         var retryProcessFactory = new EntityRetryProcessFactory(mock(), Clock.systemUTC(),
                 new EntityRetryProcessConfiguration(1, () -> new ExponentialWaitStrategy(0L)));
         providerProcessors = new TransferProcessorsImpl(policyArchive, retryProcessFactory, dataFlowController, dataAddressStore,

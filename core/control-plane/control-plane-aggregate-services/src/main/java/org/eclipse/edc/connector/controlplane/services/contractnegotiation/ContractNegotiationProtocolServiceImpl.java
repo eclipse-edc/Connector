@@ -21,6 +21,7 @@ import io.opentelemetry.instrumentation.annotations.WithSpan;
 import org.eclipse.edc.connector.controlplane.contract.spi.negotiation.observe.ContractNegotiationObservable;
 import org.eclipse.edc.connector.controlplane.contract.spi.negotiation.store.ContractNegotiationStore;
 import org.eclipse.edc.connector.controlplane.contract.spi.offer.ConsumerOfferResolver;
+import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractAgreement;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractAgreementMessage;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractAgreementVerificationMessage;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractNegotiationEventMessage;
@@ -38,11 +39,13 @@ import org.eclipse.edc.connector.controlplane.services.spi.contractnegotiation.C
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolTokenValidator;
 import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
 import org.eclipse.edc.participant.spi.ParticipantAgent;
+import org.eclipse.edc.participantcontext.spi.identity.ParticipantIdentityResolver;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.policy.model.PolicyType;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.spi.result.StoreFailure;
 import org.eclipse.edc.spi.result.StoreResult;
@@ -74,6 +77,7 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
     private final ContractValidationService validationService;
     private final ConsumerOfferResolver consumerOfferResolver;
     private final ProtocolTokenValidator protocolTokenValidator;
+    private final ParticipantIdentityResolver identityResolver;
     private final ContractNegotiationObservable observable;
     private final Monitor monitor;
     private final Telemetry telemetry;
@@ -84,6 +88,7 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
                                                   ConsumerOfferResolver consumerOfferResolver,
                                                   ProtocolTokenValidator protocolTokenValidator,
                                                   ContractNegotiationObservable observable,
+                                                  ParticipantIdentityResolver identityResolver,
                                                   Monitor monitor, Telemetry telemetry) {
         this.store = store;
         this.transactionContext = transactionContext;
@@ -91,6 +96,7 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
         this.consumerOfferResolver = consumerOfferResolver;
         this.protocolTokenValidator = protocolTokenValidator;
         this.observable = observable;
+        this.identityResolver = identityResolver;
         this.monitor = monitor;
         this.telemetry = telemetry;
     }
@@ -317,10 +323,25 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
         }
     }
 
+    /**
+     * The agreement received by the consumer must name the consumer's own participant id, as the provider resolves it
+     * from the consumer's token.
+     */
+    private Result<Void> validateConsumer(ContractNegotiation negotiation, ContractAgreement agreement) {
+        var participantId = identityResolver.getParticipantId(negotiation.getParticipantContextId(), negotiation.getProtocol());
+        if (participantId == null || !participantId.equals(agreement.getConsumerId())) {
+            return Result.failure("Consumer in the contract agreement is not the participant");
+        }
+        return Result.success();
+    }
+
     @NotNull
     private ServiceResult<ContractNegotiation> agreedAction(ContractAgreementMessage message, ContractNegotiation negotiation, ParticipantAgent agent) {
         var agreement = message.getContractAgreement();
         var result = validationService.validateConfirmed(agent, agreement, negotiation.getLastContractOffer());
+        if (result.succeeded()) {
+            result = validateConsumer(negotiation, agreement);
+        }
         if (result.failed()) {
             var msg = "Contract agreement received. Validation failed: " + result.getFailureDetail();
             monitor.debug("[Consumer] " + msg);

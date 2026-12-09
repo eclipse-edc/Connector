@@ -174,8 +174,8 @@ class ContractValidationServiceImplTest {
 
     @Test
     void validateConfirmed_succeed() {
-        var agreement = createContractAgreement().id("any").build();
         var offer = createContractOffer();
+        var agreement = createContractAgreement().id("any").assetId(offer.getAssetId()).build();
 
         var participantAgent = new ParticipantAgent(PROVIDER_ID, emptyMap(), emptyMap());
         when(policyEquality.test(any(), any())).thenReturn(true);
@@ -211,11 +211,23 @@ class ContractValidationServiceImplTest {
     }
 
     @Test
-    void validateConfirmed_failsIfPoliciesAreNotEqual() {
-        var agreement = createContractAgreement().build();
+    void validateConfirmed_shouldFail_whenAssetIsNotTheOneOfTheOffer() {
         var offer = createContractOffer();
+        var agreement = createContractAgreement().assetId("another-asset").build();
+        var participantAgent = new ParticipantAgent(PROVIDER_ID, emptyMap(), emptyMap());
+        when(policyEquality.test(any(), any())).thenReturn(true);
 
-        var participantAgent = new ParticipantAgent(CONSUMER_ID, emptyMap(), emptyMap());
+        var result = validationService.validateConfirmed(participantAgent, agreement, offer);
+
+        assertThat(result).isFailed().detail().contains("Asset");
+    }
+
+    @Test
+    void validateConfirmed_failsIfPoliciesAreNotEqual() {
+        var offer = createContractOffer();
+        var agreement = createContractAgreement().assetId(offer.getAssetId()).build();
+
+        var participantAgent = new ParticipantAgent(PROVIDER_ID, emptyMap(), emptyMap());
         when(policyEquality.test(any(), any())).thenReturn(false);
 
         var result = validationService.validateConfirmed(participantAgent, agreement, offer);

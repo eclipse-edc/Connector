@@ -141,6 +141,10 @@ public class ContractValidationServiceImpl implements ContractValidationService 
             return failure("No offer found");
         }
 
+        if (!Objects.equals(agreement.getAssetId(), latestOffer.getAssetId())) {
+            return failure("Asset in the contract agreement is not the one of the contract offer");
+        }
+
         if (!policyEquality.test(agreement.getPolicy().withTarget(latestOffer.getAssetId()), latestOffer.getPolicy())) {
             return failure("Policy in the contract agreement is not equal to the one in the contract offer");
         }

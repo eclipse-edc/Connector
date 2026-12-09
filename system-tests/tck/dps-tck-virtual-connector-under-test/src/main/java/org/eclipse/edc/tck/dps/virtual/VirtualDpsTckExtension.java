@@ -126,25 +126,33 @@ public class VirtualDpsTckExtension implements ServiceExtension {
         assetService.create(asset)
                 .orElseThrow(f -> new EdcException("Failed to create asset: " + f.getFailureDetail()));
 
-        contractNegotiationStore.save(ContractNegotiation.Builder.newInstance()
-                        .id(UUID.randomUUID().toString())
-                        .participantContextId(participantContextId)
-                        .counterPartyId(UUID.randomUUID().toString())
-                        .counterPartyAddress("http://localhost/test")
-                        .protocol(DATASPACE_PROFILE)
-                        .state(ContractNegotiationStates.FINALIZED.code())
-                        .contractAgreement(ContractAgreement.Builder.newInstance()
-                                .participantContextId(participantContextId)
-                                .id("ADPS0101")
-                                .agreementId("ADPS0101")
-                                .providerId("providerId")
-                                .consumerId("consumerId")
-                                .claims(Map.of("key", "value"))
-                                .assetId(asset.getId())
-                                .policy(Policy.Builder.newInstance().assignee("providerId").assigner("consumerId").build())
-                                .build())
-                        .build())
+        // ADPS0101 is used by the TCK in both roles: as consumer it requests a transfer with the agreement id, in which
+        // the connector under test must be the provider; as provider it gets transfers initiated with the (internal) id
+        contractNegotiationStore.save(agreementNegotiation("ADPS0101-provider", "ADPS0101", participantContextId, asset.getId()))
                 .orElseThrow(f -> new EdcException("Failed to save contract negotiation: " + f.getFailureDetail()));
+        contractNegotiationStore.save(agreementNegotiation("ADPS0101", "ADPS0101-consumer", "providerId", asset.getId()))
+                .orElseThrow(f -> new EdcException("Failed to save contract negotiation: " + f.getFailureDetail()));
+    }
+
+    private ContractNegotiation agreementNegotiation(String id, String agreementId, String providerId, String assetId) {
+        return ContractNegotiation.Builder.newInstance()
+                .id(UUID.randomUUID().toString())
+                .participantContextId(participantContextId)
+                .counterPartyId(UUID.randomUUID().toString())
+                .counterPartyAddress("http://localhost/test")
+                .protocol(DATASPACE_PROFILE)
+                .state(ContractNegotiationStates.FINALIZED.code())
+                .contractAgreement(ContractAgreement.Builder.newInstance()
+                        .participantContextId(participantContextId)
+                        .id(id)
+                        .agreementId(agreementId)
+                        .providerId(providerId)
+                        .consumerId("consumerId")
+                        .claims(Map.of("key", "value"))
+                        .assetId(assetId)
+                        .policy(Policy.Builder.newInstance().assignee("providerId").assigner("consumerId").build())
+                        .build())
+                .build();
     }
 
     @Settings

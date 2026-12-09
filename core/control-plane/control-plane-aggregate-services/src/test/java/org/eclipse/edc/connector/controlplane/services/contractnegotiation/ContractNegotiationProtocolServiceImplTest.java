@@ -39,6 +39,7 @@ import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolToke
 import org.eclipse.edc.controlplane.ProcessRemoteMessage;
 import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
 import org.eclipse.edc.participant.spi.ParticipantAgent;
+import org.eclipse.edc.participantcontext.spi.identity.ParticipantIdentityResolver;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.policy.model.PolicyType;
@@ -124,15 +125,17 @@ class ContractNegotiationProtocolServiceImplTest {
     private final ConsumerOfferResolver consumerOfferResolver = mock();
     private final ContractNegotiationListener listener = mock();
     private final ProtocolTokenValidator protocolTokenValidator = mock();
+    private final ParticipantIdentityResolver identityResolver = mock();
     private ContractNegotiationProtocolService service;
 
     @BeforeEach
     void setUp() {
         when(store.save(any())).thenReturn(StoreResult.success());
+        when(identityResolver.getParticipantId(any(), any())).thenReturn("consumerId");
         var observable = new ContractNegotiationObservableImpl();
         observable.registerListener(listener);
         service = new ContractNegotiationProtocolServiceImpl(store, transactionContext, validationService,
-                consumerOfferResolver, protocolTokenValidator, observable, mock(), mock());
+                consumerOfferResolver, protocolTokenValidator, observable, identityResolver, mock(), mock());
     }
 
     @Nested
@@ -525,6 +528,34 @@ class ContractNegotiationProtocolServiceImplTest {
 
     @Nested
     class NotifyAgreed {
+
+        @Test
+        void shouldReturnBadRequest_whenConsumerIsNotTheParticipant() {
+            var negotiation = contractNegotiationBuilder().type(CONSUMER).state(REQUESTED.code())
+                    .contractOffer(contractOffer()).build();
+            var participantAgent = new ParticipantAgent("providerId", emptyMap(), emptyMap());
+            var tokenRepresentation = tokenRepresentation();
+            var message = ContractAgreementMessage.Builder.newInstance()
+                    .protocol("protocol")
+                    .counterPartyAddress("http://any")
+                    .processId("processId")
+                    .consumerPid("consumerPid")
+                    .providerPid("providerPid")
+                    .contractAgreement(createContractAgreementBuilder().consumerId("another-participant").build())
+                    .build();
+            when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenReturn(ServiceResult.success(participantAgent));
+            when(store.findById(any())).thenReturn(negotiation);
+            when(store.findByIdAndLease(any())).thenReturn(StoreResult.success(negotiation));
+            when(validationService.validateRequest(eq(participantAgent), any(ContractNegotiation.class))).thenReturn(Result.success());
+            when(validationService.validateConfirmed(any(), any(), any())).thenReturn(Result.success());
+
+            var result = service.notifyAgreed(participantContext, message, tokenRepresentation);
+
+            assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(BAD_REQUEST);
+            verify(identityResolver).getParticipantId(negotiation.getParticipantContextId(), negotiation.getProtocol());
+            verify(store, never()).save(any());
+            verifyNoInteractions(listener);
+        }
 
         @Test
         void shouldTransitionToAgreed() {
