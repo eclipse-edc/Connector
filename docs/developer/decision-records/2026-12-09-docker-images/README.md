@@ -69,11 +69,10 @@ others if substantial demand arises.
 
 ### Release scheme
 
-- every snapshot build publishes the images with the tags `latest`, `<version>-snapshot` (e.g. `1.1.0-snapshot`) and
-  `<sha>`, the hash of the commit they were built from. `latest` and `<version>-snapshot` move with every build, which
-  GHCR allows, as its tags are mutable;
-- a version release additionally tags the images with the release version in all its precisions, e.g. `1`, `1.0` and
-  `1.0.0`. `1` and `1.0` move to the newest release of their line, `1.0.0` is never overwritten;
+- every snapshot build publishes the images with the tags `latest` and `<sha>`, the hash of the commit they were built
+  from. `latest` moves with every build;
+- a version release additionally tags the images with the release version, e.g. `1.0.0`. This tag is never
+  overwritten;
 - the images are released once the modules of that version are published to Maven Central.
 
 ## Consequences
