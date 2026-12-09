@@ -30,6 +30,8 @@ import org.eclipse.edc.policy.cel.service.CelPolicyExpressionService;
 import org.eclipse.edc.policy.cel.store.CelExpressionStore;
 import org.eclipse.edc.policy.model.Operator;
 import org.eclipse.edc.spi.query.QuerySpec;
+import org.eclipse.edc.spi.system.configuration.Config;
+import org.eclipse.edc.spi.system.configuration.ConfigFactory;
 import org.eclipse.edc.sql.testfixtures.PostgresqlEndToEndExtension;
 import org.eclipse.edc.test.e2e.managementapi.Runtimes;
 import org.junit.jupiter.api.AfterEach;
@@ -67,6 +69,18 @@ import static org.hamcrest.Matchers.nullValue;
 
 public class CelExpressionApiV5EndToEndTest {
 
+    private static final String CONFIGURED_EXPRESSION_ID = "configured-expression";
+
+    private static Config configuredExpression() {
+        return ConfigFactory.fromMap(Map.of(
+                "edc.policy.cel.expressions.configured.id", CONFIGURED_EXPRESSION_ID,
+                "edc.policy.cel.expressions.configured.left.operand", "https://example.org/policy/configured",
+                "edc.policy.cel.expressions.configured.expression", "ctx.partners.byIdentity(ctx.agent.id).inGroup(this.rightOperand)",
+                "edc.policy.cel.expressions.configured.description", "Loaded from configuration",
+                "edc.policy.cel.expressions.configured.scopes", "catalog,contract.negotiation",
+                "edc.policy.cel.expressions.configured.actions", "https://example.org/policy/configured-action",
+                "edc.policy.cel.expressions.configured.supported.operators", "EQ,IN"));
+    }
 
     @SuppressWarnings("JUnitMalformedDeclaration")
     abstract static class Tests {
@@ -115,6 +129,18 @@ public class CelExpressionApiV5EndToEndTest {
                     .orElseThrow(f -> new AssertionError(f.getFailureDetail()));
 
             store.findAll(QuerySpec.none()).forEach(pd -> store.delete(pd.getParticipantContextId(), pd.getId()));
+        }
+
+        @Test
+        void configuredExpression_isLoadedAtStartup(CelPolicyExpressionService service) {
+            assertThat(service.findById(CONFIGURED_EXPRESSION_ID)).isSucceeded()
+                    .satisfies(expression -> {
+                        Assertions.assertThat(expression.getLeftOperand()).isEqualTo("https://example.org/policy/configured");
+                        Assertions.assertThat(expression.getExpression()).isEqualTo("ctx.partners.byIdentity(ctx.agent.id).inGroup(this.rightOperand)");
+                        Assertions.assertThat(expression.getScopes()).containsExactlyInAnyOrder("catalog", "contract.negotiation");
+                        Assertions.assertThat(expression.getActions()).containsExactly("https://example.org/policy/configured-action");
+                        Assertions.assertThat(expression.getSupportedOperators()).containsExactlyInAnyOrder(Operator.EQ, Operator.IS_PART_OF);
+                    });
         }
 
         @Test
@@ -505,6 +531,7 @@ public class CelExpressionApiV5EndToEndTest {
                 .configurationProvider(Runtimes.ControlPlane::config)
                 .paramProvider(ManagementEndToEndV5TestContext.class, ManagementEndToEndV5TestContext::forContext)
                 .configurationProvider(AUTH_SERVER_EXTENSION::getConfig)
+                .configurationProvider(CelExpressionApiV5EndToEndTest::configuredExpression)
                 .build();
 
         // We can just test in memory
@@ -631,6 +658,7 @@ public class CelExpressionApiV5EndToEndTest {
                 .configurationProvider(Runtimes.ControlPlane::config)
                 .configurationProvider(() -> POSTGRES_EXTENSION.configFor(Runtimes.ControlPlane.NAME.toLowerCase()))
                 .configurationProvider(AUTH_SERVER_EXTENSION::getConfig)
+                .configurationProvider(CelExpressionApiV5EndToEndTest::configuredExpression)
                 .paramProvider(ManagementEndToEndV5TestContext.class, ManagementEndToEndV5TestContext::forContext)
                 .build();
 

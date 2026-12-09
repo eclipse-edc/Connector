@@ -13,3 +13,4 @@
 #
 org.eclipse.edc.policy.cel.CelPolicyCoreExtension
 org.eclipse.edc.policy.cel.CelPolicyDefaultServicesExtension
+org.eclipse.edc.policy.cel.CelExpressionConfigurationExtension
