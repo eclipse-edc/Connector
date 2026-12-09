@@ -38,6 +38,7 @@ import org.eclipse.edc.connector.controlplane.transfer.spi.types.protocol.Transf
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.protocol.TransferTerminationMessage;
 import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
 import org.eclipse.edc.participant.spi.ParticipantAgent;
+import org.eclipse.edc.participantcontext.spi.identity.ParticipantIdentityResolver;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.monitor.Monitor;
@@ -76,6 +77,7 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
     private final DataFlowController dataFlowController;
     private final DataAddressStore dataAddressStore;
     private final TransferProcessProviderFactory transferProcessProviderFactory;
+    private final ParticipantIdentityResolver identityResolver;
 
     public TransferProcessProtocolServiceImpl(TransferProcessStore transferProcessStore,
                                               TransactionContext transactionContext,
@@ -85,7 +87,8 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
                                               TransferProcessObservable observable,
                                               Monitor monitor,
                                               DataFlowController dataFlowController, DataAddressStore dataAddressStore,
-                                              TransferProcessProviderFactory transferProcessProviderFactory) {
+                                              TransferProcessProviderFactory transferProcessProviderFactory,
+                                              ParticipantIdentityResolver identityResolver) {
         this.transferProcessStore = transferProcessStore;
         this.transactionContext = transactionContext;
         this.negotiationStore = negotiationStore;
@@ -96,6 +99,7 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
         this.dataFlowController = dataFlowController;
         this.dataAddressStore = dataAddressStore;
         this.transferProcessProviderFactory = transferProcessProviderFactory;
+        this.identityResolver = identityResolver;
     }
 
     @Override
@@ -282,7 +286,7 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
     }
 
     private ServiceResult<ContractAgreement> fetchContractAgreement(ParticipantContext participantContext, TransferRequestMessage message) {
-        return Optional.ofNullable(findAgreement(participantContext, message.getContractId()))
+        return Optional.ofNullable(findAgreement(participantContext, message.getContractId(), message.getProtocol()))
                 .filter(agreement -> participantContext.getId().equals(agreement.getParticipantContextId()))
                 .map(ServiceResult::success)
                 .orElseGet(() -> ServiceResult.notFound(format("Cannot process %s because %s", message.getClass().getSimpleName(), "agreement not found or not valid")));
@@ -390,9 +394,19 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
         }
     }
 
-    private ContractAgreement findAgreement(ParticipantContext participantContext, String contractId) {
+    /**
+     * An agreement in which the participant context is the provider: only these agreements allow a counter-party to
+     * request a transfer from the participant context.
+     */
+    private @Nullable ContractAgreement findAgreement(ParticipantContext participantContext, String contractId, String protocol) {
+        var participantId = identityResolver.getParticipantId(participantContext.getId(), protocol);
+        if (participantId == null) {
+            return null;
+        }
         var query = queryByParticipantContextId(participantContext.getId())
                 .filter(Criterion.criterion("agreementId", "=", contractId))
+                .filter(Criterion.criterion("providerId", "=", participantId))
+                .limit(1)
                 .build();
         try (var stream = negotiationStore.queryAgreements(query)) {
             return stream.findFirst().orElse(null);

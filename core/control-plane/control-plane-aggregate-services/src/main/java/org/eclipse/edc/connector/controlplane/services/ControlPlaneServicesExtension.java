@@ -228,7 +228,7 @@ public class ControlPlaneServicesExtension implements ServiceExtension {
     public ContractNegotiationProtocolService contractNegotiationProtocolService() {
         return new ContractNegotiationProtocolServiceImpl(contractNegotiationStore,
                 transactionContext, contractValidationService, consumerOfferResolver, protocolTokenValidator(), contractNegotiationObservable,
-                monitor, telemetry);
+                identityResolver, monitor, telemetry);
     }
 
     @Provider
@@ -261,7 +261,7 @@ public class ControlPlaneServicesExtension implements ServiceExtension {
         var factory = new TransferProcessProviderFactory(clock, telemetry, assetIndex);
         return new TransferProcessProtocolServiceImpl(transferProcessStore, transactionContext, contractNegotiationStore,
                 contractValidationService, protocolTokenValidator(), transferProcessObservable,
-                monitor, dataFlowController, dataAddressStore, factory);
+                monitor, dataFlowController, dataAddressStore, factory, identityResolver);
     }
 
     @Provider

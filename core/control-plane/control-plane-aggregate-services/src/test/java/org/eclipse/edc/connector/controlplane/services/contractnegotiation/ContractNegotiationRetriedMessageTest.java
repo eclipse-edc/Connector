@@ -98,7 +98,7 @@ class ContractNegotiationRetriedMessageTest {
         when(dispatcher.dispatch(any(), any(), any())).thenAnswer(i -> loopback.deliver(i.getArgument(2)));
 
         consumerService = new ContractNegotiationProtocolServiceImpl(store, new NoopTransactionContext(), validationService,
-                mock(), tokenValidator, new ContractNegotiationObservableImpl(), mock(), mock());
+                mock(), tokenValidator, new ContractNegotiationObservableImpl(), mock(), mock(), mock());
         providerProcessors = new NegotiationProcessorsImpl(mock(), mock(), new ContractNegotiationObservableImpl(), store,
                 mock(), Clock.systemUTC(), dispatcher, new EntityRetryProcessConfiguration(1, () -> new ExponentialWaitStrategy(0L)));
 

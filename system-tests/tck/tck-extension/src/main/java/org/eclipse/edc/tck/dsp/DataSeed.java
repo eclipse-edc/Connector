@@ -95,10 +95,12 @@ public class DataSeed {
 
     private static ContractNegotiation createContractNegotiation(String id, String participantContextId) {
 
+        // the connector under test is the provider of the agreement: in the TCK runtimes, its participant id is the id of
+        // its participant context
         return ContractNegotiation.Builder.newInstance()
                 .contractAgreement(ContractAgreement.Builder.newInstance()
                         .id(id)
-                        .providerId("providerId")
+                        .providerId(participantContextId)
                         .consumerId("TCK_PARTICIPANT")
                         .assetId("ATP0101")
                         .contractSigningDate(System.currentTimeMillis())
