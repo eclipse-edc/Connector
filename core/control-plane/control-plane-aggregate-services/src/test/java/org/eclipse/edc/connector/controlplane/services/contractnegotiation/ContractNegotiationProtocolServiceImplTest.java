@@ -70,6 +70,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -106,6 +107,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -809,6 +811,28 @@ class ContractNegotiationProtocolServiceImplTest {
 
     @ParameterizedTest
     @ArgumentsSource(NotifyArguments.class)
+    <M extends ProtocolRemoteMessage> void notify_shouldVerifyTokenOutsideTransaction(MethodCall<M> methodCall, M message) {
+        var tokenRepresentation = tokenRepresentation();
+        var inTransaction = trackTransaction();
+        var verifiedInTransaction = new ArrayList<Boolean>();
+        when(consumerOfferResolver.resolveOffer(any(), any())).thenReturn(ServiceResult.success(createValidatableConsumerOffer()));
+        when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenAnswer(i -> {
+            verifiedInTransaction.add(inTransaction.get());
+            return ServiceResult.success(participantAgent());
+        });
+        when(store.findById(any())).thenReturn(createContractNegotiationOffered());
+        when(store.findByIdAndLease(any())).thenReturn(StoreResult.alreadyLeased("leased"));
+        when(validationService.validateInitialOffer(any(ParticipantAgent.class), isA(ValidatableConsumerOffer.class)))
+                .thenReturn(Result.success());
+
+        methodCall.call(service, participantContext, message, tokenRepresentation);
+
+        assertThat(verifiedInTransaction).containsExactly(false);
+        verify(store).findByIdAndLease(any());
+    }
+
+    @ParameterizedTest
+    @ArgumentsSource(NotifyArguments.class)
     <M extends ProtocolRemoteMessage> void notify_shouldReturnBadRequest_whenRequestValidationFails(MethodCall<M> methodCall, M message) {
         var tokenRepresentation = tokenRepresentation();
         var validatableOffer = createValidatableConsumerOffer();
@@ -844,6 +868,7 @@ class ContractNegotiationProtocolServiceImplTest {
         var result = methodCall.call(service, participantContext, message, tokenRepresentation);
 
         assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(UNAUTHORIZED);
+        verify(store, never()).findByIdAndLease(any());
         verify(store, never()).save(any());
         verifyNoInteractions(listener);
     }
@@ -873,6 +898,22 @@ class ContractNegotiationProtocolServiceImplTest {
 
     }
 
+
+    /**
+     * Makes the transaction context track whether a transaction block is running.
+     */
+    private AtomicBoolean trackTransaction() {
+        var inTransaction = new AtomicBoolean();
+        doAnswer(invocation -> {
+            inTransaction.set(true);
+            try {
+                return invocation.getArgument(0, TransactionContext.ResultTransactionBlock.class).execute();
+            } finally {
+                inTransaction.set(false);
+            }
+        }).when(transactionContext).execute(any(TransactionContext.ResultTransactionBlock.class));
+        return inTransaction;
+    }
 
     private ParticipantAgent participantAgent() {
         return new ParticipantAgent("counterPartyId", emptyMap(), emptyMap());

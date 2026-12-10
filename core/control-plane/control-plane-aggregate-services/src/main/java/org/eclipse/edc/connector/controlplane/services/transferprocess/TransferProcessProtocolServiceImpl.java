@@ -106,60 +106,59 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
     @WithSpan
     @NotNull
     public ServiceResult<TransferProcess> notifyRequested(ParticipantContext participantContext, TransferRequestMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> fetchContractAgreement(participantContext, message)
+        return transactionContext.execute(() -> fetchContractAgreement(participantContext, message))
                 .compose(contractAgreement -> verifyRequest(participantContext, tokenRepresentation, message, contractAgreement))
-                .compose(context -> requestedAction(participantContext, message, context)));
+                .compose(context -> transactionContext.execute(() -> requestedAction(participantContext, message, context)));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<TransferProcess> notifyStarted(ParticipantContext participantContext, TransferStartMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> fetchRequestContext(participantContext, message.getProcessId())
-                .compose(context -> verifyRequest(participantContext, tokenRepresentation, message, context.agreement()))
-                .compose(context -> onMessageDo(message, transferProcess -> startedAction(message, transferProcess)))
-        );
+        return verifyMessageOnTransferProcess(participantContext, message, tokenRepresentation)
+                .compose(context -> transactionContext.execute(() -> onMessageDo(message, transferProcess -> startedAction(message, transferProcess))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<TransferProcess> notifyCompleted(ParticipantContext participantContext, TransferCompletionMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> fetchRequestContext(participantContext, message.getProcessId())
-                .compose(context -> verifyRequest(participantContext, tokenRepresentation, message, context.agreement()))
-                .compose(i -> onMessageDo(message, transferProcess -> completedAction(message, transferProcess)))
-        );
+        return verifyMessageOnTransferProcess(participantContext, message, tokenRepresentation)
+                .compose(context -> transactionContext.execute(() -> onMessageDo(message, transferProcess -> completedAction(message, transferProcess))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<TransferProcess> notifySuspended(ParticipantContext participantContext, TransferSuspensionMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> fetchRequestContext(participantContext, message.getProcessId())
-                .compose(context -> verifyRequest(participantContext, tokenRepresentation, message, context.agreement()))
-                .compose(i -> onMessageDo(message, transferProcess -> suspendedAction(message, transferProcess)))
-        );
+        return verifyMessageOnTransferProcess(participantContext, message, tokenRepresentation)
+                .compose(context -> transactionContext.execute(() -> onMessageDo(message, transferProcess -> suspendedAction(message, transferProcess))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<TransferProcess> notifyTerminated(ParticipantContext participantContext, TransferTerminationMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> fetchRequestContext(participantContext, message.getProcessId())
-                .compose(context -> verifyRequest(participantContext, tokenRepresentation, message, context.agreement()))
-                .compose(i -> onMessageDo(message, transferProcess -> terminatedAction(message, transferProcess)))
-        );
+        return verifyMessageOnTransferProcess(participantContext, message, tokenRepresentation)
+                .compose(context -> transactionContext.execute(() -> onMessageDo(message, transferProcess -> terminatedAction(message, transferProcess))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<TransferProcess> findById(ParticipantContext participantContext, TransferProcessRequestMessage message, TokenRepresentation tokenRepresentation) {
-
-        return transactionContext.execute(() -> fetchRequestContext(participantContext, message.getTransferProcessId())
+        return transactionContext.execute(() -> fetchRequestContext(participantContext, message.getTransferProcessId()))
                 .compose(context -> verifyRequest(participantContext, tokenRepresentation, message, context.agreement())
-                        .map(it -> context.transferProcess()))
-        );
+                        .map(it -> context.transferProcess()));
+    }
+
+    /**
+     * Verifies the token of a message about an existing transfer process against the policy of its agreement, both
+     * read in a short transaction. See {@link #verifyRequest}.
+     */
+    private ServiceResult<ClaimTokenContext> verifyMessageOnTransferProcess(ParticipantContext participantContext, TransferRemoteMessage message, TokenRepresentation tokenRepresentation) {
+        return transactionContext.execute(() -> fetchRequestContext(participantContext, message.getProcessId()))
+                .compose(context -> verifyRequest(participantContext, tokenRepresentation, message, context.agreement()));
     }
 
     @NotNull
@@ -329,6 +328,12 @@ public class TransferProcessProtocolServiceImpl implements TransferProcessProtoc
         return transferProcess.getType() == type && transferProcess.currentStateIsOneOf(states);
     }
 
+    /**
+     * The token is verified outside any transaction: verification makes remote calls (DID resolution, the presentation
+     * request to the counter-party's credential service), and an enclosing transaction would keep a database connection
+     * checked out, idle, for their whole duration. What the verification needs is read in a short transaction before,
+     * the message is processed in another one after, which leases the transfer process.
+     */
     private ServiceResult<ClaimTokenContext> verifyRequest(ParticipantContext participantContext, TokenRepresentation tokenRepresentation, ProtocolRemoteMessage message, ContractAgreement contractAgreement) {
         var result = protocolTokenValidator.verify(participantContext, tokenRepresentation, contractAgreement.getPolicy(), message);
         if (result.failed()) {

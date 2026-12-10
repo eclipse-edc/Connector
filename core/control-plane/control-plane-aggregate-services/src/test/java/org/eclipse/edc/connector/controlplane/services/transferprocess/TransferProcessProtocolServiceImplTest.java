@@ -66,9 +66,11 @@ import org.junit.jupiter.params.support.ParameterDeclarations;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import static java.util.Collections.emptyMap;
@@ -103,6 +105,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -248,6 +251,7 @@ class TransferProcessProtocolServiceImplTest {
         var result = methodCall.call(service, participantContext, message, tokenRepresentation);
 
         assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(NOT_FOUND);
+        verify(store, never()).findByIdAndLease(any());
         verify(store, never()).save(any());
         verifyNoInteractions(listener);
     }
@@ -285,6 +289,43 @@ class TransferProcessProtocolServiceImplTest {
         verify(store, never()).save(any());
         verify(store, never()).breakLease(any());
         verifyNoInteractions(listener);
+    }
+
+    @ParameterizedTest
+    @ArgumentsSource(NotifyArguments.class)
+    <M extends ProtocolRemoteMessage> void notify_shouldVerifyTokenOutsideTransaction(MethodCall<M> methodCall, M message) {
+        var tokenRepresentation = tokenRepresentation();
+        var inTransaction = trackTransaction();
+        var verifiedInTransaction = new ArrayList<Boolean>();
+        when(store.findById(any())).thenReturn(transferProcessBuilder().build());
+        when(store.findByIdAndLease(any())).thenReturn(StoreResult.alreadyLeased("leased"));
+        when(negotiationStore.findContractAgreement(eq("participantContextId"), any())).thenReturn(contractAgreement());
+        when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenAnswer(i -> {
+            verifiedInTransaction.add(inTransaction.get());
+            return ServiceResult.success(participantAgent());
+        });
+        when(validationService.validateRequest(any(ParticipantAgent.class), any(ContractAgreement.class))).thenReturn(Result.success());
+
+        methodCall.call(service, participantContext, message, tokenRepresentation);
+
+        assertThat(verifiedInTransaction).containsExactly(false);
+        verify(store).findByIdAndLease(any());
+    }
+
+    /**
+     * Makes the transaction context track whether a transaction block is running.
+     */
+    private AtomicBoolean trackTransaction() {
+        var inTransaction = new AtomicBoolean();
+        doAnswer(invocation -> {
+            inTransaction.set(true);
+            try {
+                return invocation.getArgument(0, TransactionContext.ResultTransactionBlock.class).execute();
+            } finally {
+                inTransaction.set(false);
+            }
+        }).when(transactionContext).execute(any(TransactionContext.ResultTransactionBlock.class));
+        return inTransaction;
     }
 
     private TransferProcess transferProcess(TransferProcessStates state, String id) {
@@ -510,6 +551,26 @@ class TransferProcessProtocolServiceImplTest {
             verify(dataAddressStore).store(dataAddress, result.getContent());
             verify(listener).initiated(any());
             verify(transactionContext, atLeastOnce()).execute(any(TransactionContext.ResultTransactionBlock.class));
+        }
+
+        @Test
+        void shouldVerifyTokenOutsideTransaction() {
+            var tokenRepresentation = tokenRepresentation();
+            var message = transferRequestMessage();
+            var inTransaction = trackTransaction();
+            var verifiedInTransaction = new ArrayList<Boolean>();
+            when(negotiationStore.queryAgreements(any())).thenReturn(Stream.of(contractAgreement()));
+            when(protocolTokenValidator.verify(eq(participantContext), eq(tokenRepresentation), any(), eq(message))).thenAnswer(i -> {
+                verifiedInTransaction.add(inTransaction.get());
+                return ServiceResult.success(participantAgent());
+            });
+            when(validationService.validateRequest(any(), isA(ContractAgreement.class))).thenReturn(Result.success());
+            when(dataFlowController.transferTypesFor(anyString(), anyString())).thenReturn(Set.of());
+
+            service.notifyRequested(participantContext, message, tokenRepresentation);
+
+            assertThat(verifiedInTransaction).containsExactly(false);
+            verify(dataFlowController).transferTypesFor(anyString(), anyString());
         }
 
         @Test
