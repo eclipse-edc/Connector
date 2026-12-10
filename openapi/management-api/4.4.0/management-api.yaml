@@ -6345,10 +6345,7 @@ components:
           type: string
         operator:
           type: string
-        rightOperand:
-          oneOf:
-          - type: string
-          - type: object
+        rightOperand: {}
         params:
           type: object
     cel-expression-test-response-schema:
