@@ -38,6 +38,8 @@ import org.eclipse.edc.transaction.spi.TransactionContext;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +49,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class CelExpressionEngineImpl implements CelExpressionEngine {
+
+    private static final Set<Operator> SET_OPERATORS = EnumSet.of(Operator.IS_ANY_OF, Operator.IS_ALL_OF, Operator.IS_NONE_OF,
+            Operator.IS_PART_OF, Operator.IN);
 
     private final TransactionContext ctx;
     private final CelExpressionStore store;
@@ -210,7 +215,7 @@ public class CelExpressionEngineImpl implements CelExpressionEngine {
         try {
             Map<String, Object> newParams = new HashMap<>();
             newParams.put("now", ProtoTimeUtils.now());
-            newParams.put("this", Map.of("leftOperand", leftOperand, "operator", operator.name(), "odrlOperator", odrlOperator(operator), "rightOperand", rightOperand));
+            newParams.put("this", Map.of("leftOperand", leftOperand, "operator", operator.name(), "odrlOperator", odrlOperator(operator), "rightOperand", rightOperand(operator, rightOperand)));
             newParams.put("ctx", params);
 
             return Result.success((Boolean) program.eval(newParams));
@@ -218,6 +223,21 @@ public class CelExpressionEngineImpl implements CelExpressionEngine {
             // Report any evaluation errors, if present
             return Result.failure("Evaluation error has occurred. Reason: " + e.getMessage());
         }
+    }
+
+    /**
+     * The right operand bound to {@code this.rightOperand}. The right operand of a set-based operator is always a list,
+     * also when the constraint has a single value: JSON-LD unwraps a one-element array into its value, so the
+     * expression cannot tell {@code "eu"} from {@code ["eu"]} otherwise.
+     */
+    private Object rightOperand(Operator operator, Object rightOperand) {
+        if (!SET_OPERATORS.contains(operator) || rightOperand == null || rightOperand instanceof List) {
+            return rightOperand;
+        }
+        if (rightOperand instanceof Collection<?> collection) {
+            return new ArrayList<>(collection);
+        }
+        return List.of(rightOperand);
     }
 
     /**

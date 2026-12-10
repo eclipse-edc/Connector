@@ -62,6 +62,7 @@ import static org.eclipse.edc.connector.controlplane.test.system.utils.PolicyFix
 import static org.eclipse.edc.connector.controlplane.test.system.utils.PolicyFixtures.inForceDatePermission;
 import static org.eclipse.edc.connector.controlplane.test.system.utils.PolicyFixtures.noConstraintPolicy;
 import static org.eclipse.edc.connector.controlplane.test.system.utils.PolicyFixtures.policy;
+import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.spi.query.Criterion.criterion;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
 
@@ -232,6 +233,42 @@ class ContractNegotiationEndToEndTest {
                 var state = consumer.getContractNegotiationState(contractNegotiationId);
                 assertThat(state).isEqualTo(TERMINATED.name());
             });
+        }
+
+        @Test
+        void contractNegotiation_withCelExpression_singleValueOfSetOperatorIsList(@Runtime(PROVIDER_NAME) ManagementApiClientV4 provider,
+                                                                                  @Runtime(CONSUMER_NAME) ManagementApiClientV4 consumer,
+                                                                                  @Runtime(PROVIDER_NAME) CelPolicyExpressionService expressionService) {
+            var assetId = UUID.randomUUID().toString();
+            var leftOperand = "test-set-operator";
+
+            expressionService.create(CelExpression.Builder.newInstance()
+                    .id(UUID.randomUUID().toString())
+                    .actions(Set.of("custom"))
+                    .scopes(Set.of("catalog", "contract.negotiation"))
+                    .leftOperand(leftOperand)
+                    .expression("ctx.agent.id in this.rightOperand")
+                    .description("test expression")
+                    .build());
+
+            var constraint = createObjectBuilder()
+                    .add(TYPE, "Constraint")
+                    .add("leftOperand", leftOperand)
+                    .add("operator", "isAnyOf")
+                    .add("rightOperand", createArrayBuilder().add(consumer.asCounterParty().participantId()))
+                    .build();
+            var permission = createObjectBuilder()
+                    .add("action", "custom")
+                    .add("constraint", constraint)
+                    .build();
+
+            var policyId = provider.createPolicyDefinition(policy(List.of(permission)));
+
+            createResourcesOnProvider(provider, assetId, httpSourceDataAddress(), policyId, policyId);
+
+            var agreementId = consumer.negotiateContract(provider.asCounterParty(), assetId);
+
+            assertThat(agreementId).isNotNull();
         }
 
         @Test
