@@ -29,13 +29,12 @@
           "type": "string"
         },
         "rightOperand": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object"
-            }
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "array",
+            "object"
           ]
         },
         "params": {
