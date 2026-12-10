@@ -51,8 +51,7 @@ public class InitiateNegotiationCommandHandler implements CommandHandler<Initiat
     }
 
     /**
-     * Initiates a new {@link ContractNegotiation}. The ContractNegotiation is created and persisted, which moves it to
-     * state REQUESTING.
+     * Initiates a new {@link ContractNegotiation}. The ContractNegotiation is created in state INITIAL and persisted.
      *
      * @param command the command;
      * @return success if initialized, failure otherwise.
@@ -75,7 +74,6 @@ public class InitiateNegotiationCommandHandler implements CommandHandler<Initiat
                 .build();
 
         negotiation.addContractOffer(request.getContractOffer());
-        negotiation.transitionInitial();
         var save = store.save(negotiation);
         if (save.failed()) {
             return CommandResult.notExecutable(save.getFailureDetail());
