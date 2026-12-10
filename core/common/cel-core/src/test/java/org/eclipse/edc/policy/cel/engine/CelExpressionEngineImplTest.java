@@ -245,6 +245,16 @@ public class CelExpressionEngineImplTest {
         assertThat(result.getContent()).isTrue();
     }
 
+    @ParameterizedTest
+    @ArgumentsSource(RightOperandBindingInputs.class)
+    void evaluateExpression_shouldBindRightOperandAsListOnlyForSetOperators(Operator operator, Object rightOperand, String expression) {
+        when(store.query(any())).thenReturn(List.of(expression(expression)));
+
+        var result = registry.evaluateExpression("test", operator, rightOperand, createParams("agent-123"));
+
+        assertThat(result).isSucceeded().isEqualTo(true);
+    }
+
     /**
      * The CEL environment must be built lazily:extensions register their functions during initialization, which
      * happens after the engine is constructed — as it is here, in the field initializer.
@@ -311,11 +321,10 @@ public class CelExpressionEngineImplTest {
 
         @ParameterizedTest
         @ArgumentsSource(CombinedExpressionInputs.class)
-        void combined(Operator operator, String rightOperand, boolean expected) {
+        void combined(Operator operator, Object rightOperand, boolean expected) {
             var expression = """
                     cel.bind(roles, ctx.agent.claims.vc[0].credentialSubject.map(s, s.membershipType),
-                      cel.bind(wanted, this.rightOperand.split(',').map(r, r.trim()),
-                        this.odrlOperator == 'isAllOf' ? sets.contains(roles, wanted) : sets.intersects(roles, wanted)))
+                      this.odrlOperator == 'isAllOf' ? sets.contains(roles, this.rightOperand) : sets.intersects(roles, this.rightOperand))
                     """;
 
             var result = registry.test(expression, "leftOperand", operator, rightOperand, createParams("agent-123"));
@@ -612,10 +621,29 @@ public class CelExpressionEngineImplTest {
         @Override
         public Stream<? extends Arguments> provideArguments(ExtensionContext context) {
             return Stream.of(
-                    arguments(Operator.IS_ANY_OF, "gold, silver", true),
-                    arguments(Operator.IS_ANY_OF, "bronze, silver", false),
+                    arguments(Operator.IS_ANY_OF, List.of("gold", "silver"), true),
+                    arguments(Operator.IS_ANY_OF, List.of("bronze", "silver"), false),
                     arguments(Operator.IS_ALL_OF, "gold", true),
-                    arguments(Operator.IS_ALL_OF, "gold, silver", false)
+                    arguments(Operator.IS_ALL_OF, List.of("gold", "silver"), false)
+            );
+        }
+    }
+
+    private static class RightOperandBindingInputs implements ArgumentsProvider {
+        @Override
+        public Stream<? extends Arguments> provideArguments(ExtensionContext context) {
+            var isSingleElementList = "type(this.rightOperand) == list && this.rightOperand == ['eu']";
+            return Stream.of(
+                    arguments(Operator.IS_ANY_OF, "eu", isSingleElementList),
+                    arguments(Operator.IS_ALL_OF, "eu", isSingleElementList),
+                    arguments(Operator.IS_NONE_OF, "eu", isSingleElementList),
+                    arguments(Operator.IS_PART_OF, "eu", isSingleElementList),
+                    arguments(Operator.IN, "eu", isSingleElementList),
+                    arguments(Operator.IS_ANY_OF, Set.of("eu"), isSingleElementList),
+                    arguments(Operator.IS_ANY_OF, List.of("eu", "us"), "this.rightOperand == ['eu', 'us']"),
+                    arguments(Operator.EQ, "eu", "type(this.rightOperand) == string && this.rightOperand == 'eu'"),
+                    arguments(Operator.HAS_PART, "eu", "type(this.rightOperand) == string && this.rightOperand == 'eu'"),
+                    arguments(Operator.EQ, List.of("eu", "us"), "this.rightOperand == ['eu', 'us']")
             );
         }
     }

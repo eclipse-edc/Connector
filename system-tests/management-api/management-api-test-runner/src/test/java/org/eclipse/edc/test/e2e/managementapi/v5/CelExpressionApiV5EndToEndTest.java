@@ -640,6 +640,29 @@ public class CelExpressionApiV5EndToEndTest {
                     .body("evaluationResult", is(true));
         }
 
+        @Test
+        void test_singleValueOfSetOperatorIsList(ManagementEndToEndV5TestContext context) {
+            var requestBody = createObjectBuilder()
+                    .add(CONTEXT, jsonLdContext())
+                    .add(TYPE, "CelExpressionTestRequest")
+                    .add("leftOperand", "leftOperand")
+                    .add("expression", "ctx.agent.attributes.region in this.rightOperand")
+                    .add("rightOperand", createArrayBuilder().add("eu"))
+                    .add("operator", "IS_PART_OF")
+                    .add("params", createObjectBuilder().add("agent", createObjectBuilder().add("attributes", createObjectBuilder().add("region", "eu"))))
+                    .build();
+
+            context.baseRequest(adminToken)
+                    .body(requestBody.toString())
+                    .contentType(JSON)
+                    .post("/v5/celexpressions/test")
+                    .then()
+                    .log().ifValidationFails()
+                    .statusCode(200)
+                    .body("error", nullValue())
+                    .body("evaluationResult", is(true));
+        }
+
         static Stream<Arguments> rightOperands() {
             return Stream.of(
                     arguments("array", createArrayBuilder().add("gold").add("silver").build(), "IS_ANY_OF",
