@@ -105,47 +105,17 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
     @WithSpan
     @NotNull
     public ServiceResult<ContractNegotiation> notifyRequested(ParticipantContext participantContext, ContractRequestMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> fetchValidatableOffer(participantContext, message)
+        return transactionContext.execute(() -> fetchValidatableOffer(participantContext, message))
                 .compose(validatableOffer -> verifyRequest(participantContext, tokenRepresentation, validatableOffer.getContractPolicy(), message)
-                        .compose(agent -> {
-                            var result = validationService.validateInitialOffer(agent, validatableOffer);
-                            if (result.failed()) {
-                                monitor.debug("[Provider] Contract offer rejected as invalid: " + result.getFailureDetail());
-                                return ServiceResult.badRequest("Contract offer is not valid: " + result.getFailureDetail());
-                            }
-
-                            var offerId = validatableOffer.getOfferId();
-                            var contractOffer = ContractOffer.Builder.newInstance()
-                                    .id(offerId.toString())
-                                    .policy(validatableOffer.getTargetedContractPolicy().toBuilder().type(PolicyType.OFFER).build())
-                                    .assetId(offerId.assetIdPart())
-                                    .build();
-
-                            if (message.getProviderPid() == null) {
-                                var existing = findRequestedBy(participantContext, message.getConsumerPid(), agent.getIdentity());
-                                if (existing != null) {
-                                    // the consumer sent its initial request again, e.g. because the acknowledgement got
-                                    // lost: it gets the negotiation the first request created, instead of a second one
-                                    return ServiceResult.success(existing);
-                                }
-                                var negotiation = createNegotiation(participantContext, message, agent.getIdentity(), PROVIDER, message.getCallbackAddress());
-                                return requestedAction(message, negotiation, contractOffer, agent);
-                            }
-
-                            // the ownership is checked before leasing, so that a negotiation of another participant context is never leased
-                            return getNegotiation(participantContext, message.getProcessId())
-                                    .compose(owned -> onMessageDo(participantContext, message, agent,
-                                            negotiation -> requestedAction(message, negotiation, contractOffer, agent)));
-                        })
-                ));
+                        .compose(agent -> transactionContext.execute(() -> requested(participantContext, message, validatableOffer, agent))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<ContractNegotiation> notifyOffered(ParticipantContext participantContext, ContractOfferMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> verifyRequest(participantContext, tokenRepresentation, message.getContractOffer().getPolicy(), message)
-                .compose(agent -> {
+        return verifyRequest(participantContext, tokenRepresentation, message.getContractOffer().getPolicy(), message)
+                .compose(agent -> transactionContext.execute(() -> {
                     if (message.getConsumerPid() == null) {
                         var negotiation = createNegotiation(participantContext, message, agent.getIdentity(), CONSUMER, message.getCallbackAddress());
                         return offeredAction(message, negotiation);
@@ -162,54 +132,47 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
     @WithSpan
     @NotNull
     public ServiceResult<ContractNegotiation> notifyAccepted(ParticipantContext participantContext, ContractNegotiationEventMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> getNegotiation(participantContext, message.getProcessId())
-                .compose(contractNegotiation -> verifyRequest(participantContext, tokenRepresentation, contractNegotiation.getLastContractOffer().getPolicy(), message))
-                .compose(agent -> onMessageDo(participantContext, message, agent, contractNegotiation -> acceptedAction(message, contractNegotiation))));
-
+        return verifyMessageOnNegotiation(participantContext, message, tokenRepresentation)
+                .compose(agent -> transactionContext.execute(() -> onMessageDo(participantContext, message, agent, negotiation -> acceptedAction(message, negotiation))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<ContractNegotiation> notifyAgreed(ParticipantContext participantContext, ContractAgreementMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> getNegotiation(participantContext, message.getProcessId())
-                .compose(contractNegotiation -> verifyRequest(participantContext, tokenRepresentation, contractNegotiation.getLastContractOffer().getPolicy(), message))
-                .compose(agent -> onMessageDo(participantContext, message, agent, negotiation -> agreedAction(message, negotiation, agent))));
+        return verifyMessageOnNegotiation(participantContext, message, tokenRepresentation)
+                .compose(agent -> transactionContext.execute(() -> onMessageDo(participantContext, message, agent, negotiation -> agreedAction(message, negotiation, agent))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<ContractNegotiation> notifyVerified(ParticipantContext participantContext, ContractAgreementVerificationMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> getNegotiation(participantContext, message.getProcessId())
-                .compose(contractNegotiation -> verifyRequest(participantContext, tokenRepresentation, contractNegotiation.getLastContractOffer().getPolicy(), message))
-                .compose(agent -> onMessageDo(participantContext, message, agent, contractNegotiation -> verifiedAction(message, contractNegotiation, agent))));
+        return verifyMessageOnNegotiation(participantContext, message, tokenRepresentation)
+                .compose(agent -> transactionContext.execute(() -> onMessageDo(participantContext, message, agent, negotiation -> verifiedAction(message, negotiation, agent))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<ContractNegotiation> notifyFinalized(ParticipantContext participantContext, ContractNegotiationEventMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> getNegotiation(participantContext, message.getProcessId())
-                .compose(contractNegotiation -> verifyRequest(participantContext, tokenRepresentation, contractNegotiation.getLastContractOffer().getPolicy(), message))
-                .compose(agent -> onMessageDo(participantContext, message, agent, contractNegotiation -> finalizedAction(message, contractNegotiation))));
+        return verifyMessageOnNegotiation(participantContext, message, tokenRepresentation)
+                .compose(agent -> transactionContext.execute(() -> onMessageDo(participantContext, message, agent, negotiation -> finalizedAction(message, negotiation))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<ContractNegotiation> notifyTerminated(ParticipantContext participantContext, ContractNegotiationTerminationMessage message, TokenRepresentation tokenRepresentation) {
-        return transactionContext.execute(() -> getNegotiation(participantContext, message.getProcessId())
-                .compose(contractNegotiation -> verifyRequest(participantContext, tokenRepresentation, contractNegotiation.getLastContractOffer().getPolicy(), message))
-                .compose(agent -> onMessageDo(participantContext, message, agent, contractNegotiation -> terminatedAction(message, contractNegotiation))));
+        return verifyMessageOnNegotiation(participantContext, message, tokenRepresentation)
+                .compose(agent -> transactionContext.execute(() -> onMessageDo(participantContext, message, agent, negotiation -> terminatedAction(message, negotiation))));
     }
 
     @Override
     @WithSpan
     @NotNull
     public ServiceResult<ContractNegotiation> findById(ParticipantContext participantContext, ContractNegotiationRequestMessage message, TokenRepresentation tokenRepresentation) {
-
-        return transactionContext.execute(() -> getNegotiation(participantContext, message.getNegotiationId())
+        return transactionContext.execute(() -> getNegotiation(participantContext, message.getNegotiationId()))
                 .compose(contractNegotiation -> verifyRequest(participantContext, tokenRepresentation, contractNegotiation.getLastContractOffer().getPolicy(), message)
                         .compose(agent -> {
                             var result = validationService.validateRequest(agent, contractNegotiation);
@@ -218,7 +181,49 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
                             }
 
                             return ServiceResult.success(contractNegotiation);
-                        })));
+                        }));
+    }
+
+    @NotNull
+    private ServiceResult<ContractNegotiation> requested(ParticipantContext participantContext, ContractRequestMessage message,
+                                                         ValidatableConsumerOffer validatableOffer, ParticipantAgent agent) {
+        var result = validationService.validateInitialOffer(agent, validatableOffer);
+        if (result.failed()) {
+            monitor.debug("[Provider] Contract offer rejected as invalid: " + result.getFailureDetail());
+            return ServiceResult.badRequest("Contract offer is not valid: " + result.getFailureDetail());
+        }
+
+        var offerId = validatableOffer.getOfferId();
+        var contractOffer = ContractOffer.Builder.newInstance()
+                .id(offerId.toString())
+                .policy(validatableOffer.getTargetedContractPolicy().toBuilder().type(PolicyType.OFFER).build())
+                .assetId(offerId.assetIdPart())
+                .build();
+
+        if (message.getProviderPid() == null) {
+            var existing = findRequestedBy(participantContext, message.getConsumerPid(), agent.getIdentity());
+            if (existing != null) {
+                // the consumer sent its initial request again, e.g. because the acknowledgement got
+                // lost: it gets the negotiation the first request created, instead of a second one
+                return ServiceResult.success(existing);
+            }
+            var negotiation = createNegotiation(participantContext, message, agent.getIdentity(), PROVIDER, message.getCallbackAddress());
+            return requestedAction(message, negotiation, contractOffer, agent);
+        }
+
+        // the ownership is checked before leasing, so that a negotiation of another participant context is never leased
+        return getNegotiation(participantContext, message.getProcessId())
+                .compose(owned -> onMessageDo(participantContext, message, agent,
+                        negotiation -> requestedAction(message, negotiation, contractOffer, agent)));
+    }
+
+    /**
+     * Verifies the token of a message about an existing negotiation against the policy of its last offer, read in a
+     * short transaction. See {@link #verifyRequest}.
+     */
+    private ServiceResult<ParticipantAgent> verifyMessageOnNegotiation(ParticipantContext participantContext, ContractRemoteMessage message, TokenRepresentation tokenRepresentation) {
+        return transactionContext.execute(() -> getNegotiation(participantContext, message.getProcessId()))
+                .compose(negotiation -> verifyRequest(participantContext, tokenRepresentation, negotiation.getLastContractOffer().getPolicy(), message));
     }
 
     @NotNull
@@ -445,6 +450,12 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
         }
     }
 
+    /**
+     * The token is verified outside any transaction: verification makes remote calls (DID resolution, the presentation
+     * request to the counter-party's credential service), and an enclosing transaction would keep a database connection
+     * checked out, idle, for their whole duration. What the verification needs is read in a short transaction before,
+     * the message is processed in another one after, which leases the negotiation.
+     */
     private ServiceResult<ParticipantAgent> verifyRequest(ParticipantContext participantContext, TokenRepresentation tokenRepresentation, Policy policy, ProtocolRemoteMessage message) {
         return protocolTokenValidator.verify(participantContext, tokenRepresentation, policy, message);
     }
