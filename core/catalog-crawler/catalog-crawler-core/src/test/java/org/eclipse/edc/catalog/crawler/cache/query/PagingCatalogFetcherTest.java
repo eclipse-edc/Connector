@@ -77,6 +77,16 @@ class PagingCatalogFetcherTest {
     }
 
     @Test
+    void fetchAll_shouldNotRequestTheNextPages_whenTheCrawlIsStopped() throws JacksonException {
+        respond(page(catalog(0, 5)), page(catalog(5, 5)));
+
+        var catalog = fetcher.fetch(PARTICIPANT_CONTEXT_ID, createRequest(), 0, 5, () -> true);
+
+        assertThat(catalog).succeedsWithin(timeout()).satisfies(c -> assertThat(datasetIds(c)).isEqualTo(ids(0, 5)));
+        assertThat(requests(1)).hasSize(1);
+    }
+
+    @Test
     void fetchAll_shouldStopAtTheMaximumNumberOfPages() throws JacksonException {
         var limited = new PagingCatalogFetcher(messageDispatcherMock, monitor, objectMapper, typeTransformerRegistry, new TitaniumJsonLd(mock()), 2);
         respond(page(catalog(0, 5)), page(catalog(5, 5)), page(catalog(10, 5)));
