@@ -89,9 +89,11 @@ public class DelegatedAuthenticationExtension implements ServiceExtension {
             audience = participantId;
         }
 
+        // the tolerance is configured in milliseconds, the rules take it in seconds: round up
+        var validationToleranceSeconds = Math.floorDiv(validationTolerance + 999, 1000);
         tokenValidationRulesRegistry.addRule(MANAGEMENT_API_CONTEXT, new AudienceValidationRule(audience));
-        tokenValidationRulesRegistry.addRule(MANAGEMENT_API_CONTEXT, new NotBeforeValidationRule(clock, validationTolerance, true));
-        tokenValidationRulesRegistry.addRule(MANAGEMENT_API_CONTEXT, new ExpirationIssuedAtValidationRule(clock, validationTolerance, true));
+        tokenValidationRulesRegistry.addRule(MANAGEMENT_API_CONTEXT, new NotBeforeValidationRule(clock, validationToleranceSeconds, true));
+        tokenValidationRulesRegistry.addRule(MANAGEMENT_API_CONTEXT, new ExpirationIssuedAtValidationRule(clock, validationToleranceSeconds, true));
 
         providerRegistry.register(DELEGATED_TYPE, (cfg) -> delegatedProvider(monitor, cfg));
     }
