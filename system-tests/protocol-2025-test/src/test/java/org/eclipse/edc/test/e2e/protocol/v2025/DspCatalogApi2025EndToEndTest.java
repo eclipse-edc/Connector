@@ -180,6 +180,47 @@ public class DspCatalogApi2025EndToEndTest {
                 .body("dataset.'@id'", contains("0", "1", "10", "11", "2"));
     }
 
+    @ParameterizedTest
+    @ArgumentsSource(ProtocolVersionContextProvider.class)
+    void shouldReturnBadRequest_whenTheFilterIsOnFieldsThatAreNotPartOfTheDataset(String basePath, List<String> context) {
+        given()
+                .port(PROTOCOL_PORT)
+                .basePath("/protocol")
+                .contentType(JSON)
+                .header("Authorization", "{\"region\": \"any\", \"audience\": \"any\", \"clientId\":\"any\"}")
+                .body(catalogRequest(context, "properties.'key'"))
+                .post(basePath + "/catalog/request")
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200);
+
+        given()
+                .port(PROTOCOL_PORT)
+                .basePath("/protocol")
+                .contentType(JSON)
+                .header("Authorization", "{\"region\": \"any\", \"audience\": \"any\", \"clientId\":\"any\"}")
+                .body(catalogRequest(context, "privateProperties.'key'"))
+                .post(basePath + "/catalog/request")
+                .then()
+                .log().ifValidationFails()
+                .statusCode(400)
+                .body(containsString("privateProperties.'key'"));
+    }
+
+    private JsonObject catalogRequest(List<String> context, String filteredKey) {
+        return createObjectBuilder()
+                .add(CONTEXT, createArrayBuilder(context))
+                .add(TYPE, DSPACE_TYPE_CATALOG_REQUEST_MESSAGE_TERM)
+                .add(DSPACE_PROPERTY_FILTER_TERM, Json.createObjectBuilder()
+                        .add(TYPE, "QuerySpec")
+                        .add("filterExpression", createArrayBuilder().add(createObjectBuilder()
+                                .add(TYPE, "Criterion")
+                                .add("operandLeft", filteredKey)
+                                .add("operator", "=")
+                                .add("operandRight", "value"))))
+                .build();
+    }
+
     private JsonObject catalogRequest(List<String> context, int offset) {
         return createObjectBuilder()
                 .add(CONTEXT, createArrayBuilder(context))

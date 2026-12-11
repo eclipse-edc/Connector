@@ -22,6 +22,7 @@ import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.DataPlaneIn
 import org.eclipse.edc.connector.controlplane.dataplane.spi.store.DataPlaneInstanceStore;
 import org.eclipse.edc.connector.controlplane.policy.spi.PolicyDefinition;
 import org.eclipse.edc.connector.controlplane.policy.spi.store.PolicyDefinitionStore;
+import org.eclipse.edc.controlplane.DataAddress;
 import org.eclipse.edc.junit.annotations.EndToEndTest;
 import org.eclipse.edc.junit.annotations.PostgresqlIntegrationTest;
 import org.eclipse.edc.junit.extensions.ComponentRuntimeExtension;
@@ -35,10 +36,13 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -130,6 +134,61 @@ public class CatalogApiV4EndToEndTest {
                     .contentType(JSON)
                     .body(TYPE, is("Catalog"))
                     .body("dataset[0].'@id'", is("id-2"));
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+                "id                                                   | =    | %s",
+                "https://w3id.org/edc/v0.0.1/ns/id                    | =    | %s",
+                "https://w3id.org/edc/v0.0.1/ns/region                | =    | eu",
+                "'https://w3id.org/edc/v0.0.1/ns/region'              | =    | eu",
+                "properties.'https://w3id.org/edc/v0.0.1/ns/region'   | =    | eu",
+                "category                                             | like | sens%%",
+                "properties.category                                  | =    | sensors",
+                "'http://purl.org/dc/terms/type'.'@id'                | =    | https://example.com/sensor",
+        })
+        void requestCatalog_shouldFilterOnTheIdAndThePublicProperties(String operandLeft, String operator, String operandRight,
+                                                                      ManagementEndToEndTestContext context, AssetIndex assetIndex,
+                                                                      PolicyDefinitionStore policyDefinitionStore,
+                                                                      ContractDefinitionStore contractDefinitionStore) {
+            var assetId = UUID.randomUUID().toString();
+            assetIndex.create(assetWithHiddenFields(assetId).build());
+            createContractOffer(policyDefinitionStore, contractDefinitionStore, List.of());
+
+            context.baseRequest()
+                    .contentType(JSON)
+                    .body(catalogRequest(context, assetId, operandLeft, operator, operandRight.formatted(assetId)))
+                    .post("/v4/catalog/request")
+                    .then()
+                    .log().ifValidationFails()
+                    .statusCode(200)
+                    .body("dataset.'@id'", contains(assetId));
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+                "privateProperties.'https://w3id.org/edc/v0.0.1/ns/note'       | =    | internal",
+                "https://w3id.org/edc/v0.0.1/ns/note                           | =    | internal",
+                "dataAddress.'https://w3id.org/edc/v0.0.1/ns/baseUrl'          | like | https://internal%",
+                "dataAddress.properties.'https://w3id.org/edc/v0.0.1/ns/baseUrl' | like | https://internal%",
+        })
+        void requestCatalog_shouldNotFilterOnTheFieldsThatAreNotPartOfTheDataset(String operandLeft, String operator, String operandRight,
+                                                                                 ManagementEndToEndTestContext context, AssetIndex assetIndex,
+                                                                                 PolicyDefinitionStore policyDefinitionStore,
+                                                                                 ContractDefinitionStore contractDefinitionStore) {
+            var assetId = UUID.randomUUID().toString();
+            assetIndex.create(assetWithHiddenFields(assetId).build());
+            createContractOffer(policyDefinitionStore, contractDefinitionStore, List.of());
+
+            var response = context.baseRequest()
+                    .contentType(JSON)
+                    .body(catalogRequest(context, assetId, operandLeft, operator, operandRight))
+                    .post("/v4/catalog/request")
+                    .then()
+                    .log().ifValidationFails()
+                    .extract().asString();
+
+            assertThat(response).doesNotContain(assetId);
         }
 
         @Test
@@ -352,6 +411,49 @@ public class CatalogApiV4EndToEndTest {
                     .policy(policy).build());
             contractDefStore.save(contractDefinition);
 
+        }
+
+        /**
+         * A catalog request for the given asset, filtered with the given criterion.
+         */
+        private String catalogRequest(ManagementEndToEndTestContext context, String assetId, String operandLeft, String operator, String operandRight) {
+            var querySpec = createObjectBuilder()
+                    .add(TYPE, "QuerySpec")
+                    .add("filterExpression", createArrayBuilder()
+                            .add(createObjectBuilder()
+                                    .add(TYPE, "Criterion")
+                                    .add("operandLeft", "id")
+                                    .add("operator", "=")
+                                    .add("operandRight", assetId))
+                            .add(createObjectBuilder()
+                                    .add(TYPE, "Criterion")
+                                    .add("operandLeft", operandLeft)
+                                    .add("operator", operator)
+                                    .add("operandRight", operandRight)));
+            return createObjectBuilder()
+                    .add(CONTEXT, createArrayBuilder().add(EDC_CONNECTOR_MANAGEMENT_CONTEXT_V2))
+                    .add(TYPE, "CatalogRequest")
+                    .add("counterPartyAddress", context.providerDsp2025url())
+                    .add("counterPartyId", "counter-party-id")
+                    .add("protocol", "dataspace-protocol-http:2025-1")
+                    .add("querySpec", querySpec)
+                    .build()
+                    .toString();
+        }
+
+        /**
+         * An asset with public properties, a private property and a data address, that are not part of its dataset.
+         */
+        private Asset.Builder assetWithHiddenFields(String id) {
+            return createAsset(id)
+                    .property(EDC_NAMESPACE + "region", "eu")
+                    .property("category", "sensors")
+                    .property("http://purl.org/dc/terms/type", Map.of("@id", "https://example.com/sensor"))
+                    .privateProperty(EDC_NAMESPACE + "note", "internal")
+                    .dataAddress(DataAddress.Builder.newInstance()
+                            .type("HttpData")
+                            .property(EDC_NAMESPACE + "baseUrl", "https://internal.example.com/data")
+                            .build());
         }
 
         private Asset.Builder createAsset(String id) {

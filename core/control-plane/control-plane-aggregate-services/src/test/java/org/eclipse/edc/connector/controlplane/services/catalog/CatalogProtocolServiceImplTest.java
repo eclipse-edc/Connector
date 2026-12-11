@@ -29,6 +29,7 @@ import org.eclipse.edc.participantcontext.spi.identity.ParticipantIdentityResolv
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.spi.iam.TokenRepresentation;
+import org.eclipse.edc.spi.query.Criterion;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.result.ServiceFailure;
 import org.eclipse.edc.spi.result.ServiceResult;
@@ -36,6 +37,8 @@ import org.eclipse.edc.transaction.spi.NoopTransactionContext;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.UUID;
@@ -44,9 +47,12 @@ import java.util.stream.Stream;
 import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
+import static org.eclipse.edc.spi.query.Criterion.criterion;
+import static org.eclipse.edc.spi.result.ServiceFailure.Reason.BAD_REQUEST;
 import static org.eclipse.edc.spi.result.ServiceFailure.Reason.NOT_FOUND;
 import static org.eclipse.edc.spi.result.ServiceFailure.Reason.UNAUTHORIZED;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -130,6 +136,82 @@ class CatalogProtocolServiceImplTest {
             assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(UNAUTHORIZED);
             verify(transactionContext, never()).execute(any(TransactionContext.ResultTransactionBlock.class));
             verify(datasetResolver, never()).query(any(), any(), any(), any());
+        }
+
+        @Test
+        void shouldQueryTheAssetIdAndThePublicProperties() {
+            var querySpec = QuerySpec.Builder.newInstance()
+                    .filter(List.of(
+                            criterion("id", "=", "asset-id"),
+                            criterion("https://w3id.org/edc/v0.0.1/ns/id", "=", "asset-id"),
+                            criterion("region", "=", "eu"),
+                            criterion("https://w3id.org/edc/v0.0.1/ns/region", "=", "eu"),
+                            criterion("'https://w3id.org/edc/v0.0.1/ns/region'", "=", "eu"),
+                            criterion("properties.'https://w3id.org/edc/v0.0.1/ns/region'", "=", "eu"),
+                            criterion("properties.region", "=", "eu")))
+                    .sortField("region")
+                    .offset(5).limit(10)
+                    .build();
+            var message = CatalogRequestMessage.Builder.newInstance().protocol("protocol").querySpec(querySpec).build();
+            var tokenRepresentation = createTokenRepresentation();
+            when(protocolTokenValidator.verify(any(), any(), any())).thenReturn(ServiceResult.success(createParticipantAgent()));
+            when(datasetResolver.query(any(), any(), any(), any())).thenReturn(Stream.empty());
+
+            var result = service.getCatalog(participantContext, message, tokenRepresentation);
+
+            assertThat(result).isSucceeded();
+            verify(datasetResolver).query(eq(participantContext), any(), argThat(query -> {
+                assertThat(query.getFilterExpression()).extracting(Criterion::getOperandLeft).containsExactly(
+                        "id",
+                        "https://w3id.org/edc/v0.0.1/ns/id",
+                        "properties.'region'",
+                        "properties.'https://w3id.org/edc/v0.0.1/ns/region'",
+                        "properties.'https://w3id.org/edc/v0.0.1/ns/region'",
+                        "properties.'https://w3id.org/edc/v0.0.1/ns/region'",
+                        "properties.region");
+                assertThat(query.getFilterExpression()).extracting(Criterion::getOperandRight).containsExactly("asset-id", "asset-id", "eu", "eu", "eu", "eu", "eu");
+                assertThat(query.getSortField()).isEqualTo("properties.'region'");
+                assertThat(query.getOffset()).isEqualTo(5);
+                assertThat(query.getLimit()).isEqualTo(10);
+                return true;
+            }), eq("protocol"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "privateProperties.'https://w3id.org/edc/v0.0.1/ns/key'",
+                "dataAddress.'https://w3id.org/edc/v0.0.1/ns/baseUrl'",
+                "dataAddress.properties.'https://w3id.org/edc/v0.0.1/ns/baseUrl'",
+                "dataplaneMetadata",
+                "participantContextId",
+                "createdAt"
+        })
+        void shouldFail_whenTheFilterIsOnFieldsThatAreNotPartOfTheDataset(String field) {
+            var querySpec = QuerySpec.Builder.newInstance().filter(criterion(field, "=", "any")).build();
+            var message = CatalogRequestMessage.Builder.newInstance().protocol("protocol").querySpec(querySpec).build();
+
+            var result = service.getCatalog(participantContext, message, createTokenRepresentation());
+
+            assertThat(result).isFailed().satisfies(failure -> {
+                assertThat(failure.getReason()).isEqualTo(BAD_REQUEST);
+                assertThat(failure.getFailureDetail()).contains(field);
+            });
+            verify(protocolTokenValidator, never()).verify(any(), any(), any());
+            verify(datasetResolver, never()).query(any(), any(), any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"privateProperties.'https://w3id.org/edc/v0.0.1/ns/key'", "createdAt"})
+        void shouldSortByThePublicProperties(String sortField) {
+            var querySpec = QuerySpec.Builder.newInstance().sortField(sortField).build();
+            var message = CatalogRequestMessage.Builder.newInstance().protocol("protocol").querySpec(querySpec).build();
+            when(protocolTokenValidator.verify(any(), any(), any())).thenReturn(ServiceResult.success(createParticipantAgent()));
+            when(datasetResolver.query(any(), any(), any(), any())).thenReturn(Stream.empty());
+
+            var result = service.getCatalog(participantContext, message, createTokenRepresentation());
+
+            assertThat(result).isSucceeded();
+            verify(datasetResolver).query(any(), any(), argThat(query -> query.getSortField().startsWith("properties.")), any());
         }
     }
 
