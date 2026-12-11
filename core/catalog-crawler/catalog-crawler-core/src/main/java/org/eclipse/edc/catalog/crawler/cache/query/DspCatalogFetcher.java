@@ -22,6 +22,7 @@ import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolRemo
 import org.eclipse.edc.jsonld.spi.JsonLd;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.transform.spi.TypeTransformerRegistry;
+import org.jetbrains.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
@@ -32,7 +33,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.lang.String.format;
-import static java.util.Optional.ofNullable;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.eclipse.edc.federatedcatalog.util.FederatedCatalogUtil.copy;
 
@@ -40,6 +40,10 @@ import static org.eclipse.edc.federatedcatalog.util.FederatedCatalogUtil.copy;
  * Fetches the catalog of a remote DSP node. Sub-catalogs are fetched recursively so that the returned {@link Catalog}
  * preserves the remote hierarchy, within the {@link CatalogCrawlLimits}: the sub-catalogs beyond them are not part of the
  * returned catalog. A sub-catalog served at the address of one of the catalogs that contain it is not fetched again.
+ * <p>
+ * The crawl of a node covers the catalogs of the node's participant, the counter-party of all its requests, as registered
+ * in the target node directory. The sub-catalogs that declare another participant are not fetched: that participant can
+ * be crawled as a node of its own.
  * <p>
  * Nothing blocks while waiting for a response: the responses are processed on the threads of the HTTP client, which
  * would otherwise keep them, e.g. while a sub-catalog is fetched from the same host.
@@ -63,12 +67,12 @@ public class DspCatalogFetcher {
      * Fetches the (possibly paged) catalog from the given node and expands any nested sub-catalogs.
      *
      * @param participantContextId the local participant context on whose behalf the crawl is performed
-     * @param nodeId               the id of the remote node
+     * @param nodeId               the id of the participant of the remote node, the counter-party of all the requests
      * @param nodeUrl              the DSP endpoint of the remote node
      * @param protocol             the protocol to use
      */
     public CompletableFuture<Catalog> fetch(String participantContextId, String nodeId, String nodeUrl, String protocol) {
-        var crawl = new Crawl(nodeUrl);
+        var crawl = new Crawl(nodeId, nodeUrl);
         return fetch(participantContextId, nodeId, nodeUrl, protocol, List.of(nodeUrl), crawl)
                 .whenComplete((catalog, throwable) -> crawl.logSkipped());
     }
@@ -97,6 +101,10 @@ public class DspCatalogFetcher {
      * @return a {@link Catalog} that contains expanded subcatalogs
      */
     private CompletableFuture<Catalog> expandCatalog(String participantContextId, Catalog catalog, String protocol, List<String> path, Crawl crawl) {
+        if (path.size() == 1) {
+            crawl.nodeCatalogParticipantId = catalog.getParticipantId();
+        }
+
         var subCatalogs = catalog.getDatasets().stream()
                 .filter(dataset -> dataset.getClass().equals(Catalog.class))
                 .map(Catalog.class::cast)
@@ -112,14 +120,14 @@ public class DspCatalogFetcher {
 
         var expansion = completedFuture((Void) null);
         for (var subCatalog : subCatalogs) {
-            expansion = expansion.thenCompose(v -> fetchSubCatalog(participantContextId, catalog, subCatalog, protocol, path, crawl)
+            expansion = expansion.thenCompose(v -> fetchSubCatalog(participantContextId, subCatalog, protocol, path, crawl)
                     .thenAccept(expanded -> expanded.ifPresent(datasets::add)));
         }
 
         return expansion.thenApply(v -> copy(catalog, datasets).build());
     }
 
-    private CompletableFuture<Optional<Catalog>> fetchSubCatalog(String participantContextId, Catalog parent, Catalog subCatalog,
+    private CompletableFuture<Optional<Catalog>> fetchSubCatalog(String participantContextId, Catalog subCatalog,
                                                                  String protocol, List<String> path, Crawl crawl) {
         var url = subCatalog.getDataServices().stream()
                 .map(DataService::getEndpointUrl)
@@ -128,6 +136,11 @@ public class DspCatalogFetcher {
                 .orElse(null);
 
         if (url == null) {
+            return completedFuture(Optional.empty());
+        }
+
+        if (!crawl.isNodeParticipant(subCatalog.getParticipantId())) {
+            crawl.otherParticipants.incrementAndGet();
             return completedFuture(Optional.empty());
         }
 
@@ -146,10 +159,9 @@ public class DspCatalogFetcher {
             return completedFuture(Optional.empty());
         }
 
-        var id = ofNullable(subCatalog.getParticipantId()).orElseGet(parent::getParticipantId);
         var subPath = new ArrayList<>(path);
         subPath.add(url);
-        return fetch(participantContextId, id, url, protocol, subPath, crawl) //recurse into the sub-catalog
+        return fetch(participantContextId, crawl.nodeId, url, protocol, subPath, crawl) //recurse into the sub-catalog
                 .thenApply(Optional::of);
     }
 
@@ -157,17 +169,32 @@ public class DspCatalogFetcher {
      * The state of the crawl of a node.
      */
     private class Crawl {
+        private final String nodeId;
         private final String nodeUrl;
         private final AtomicInteger catalogs = new AtomicInteger(1);
         private final AtomicInteger tooDeep = new AtomicInteger();
         private final AtomicInteger tooMany = new AtomicInteger();
+        private final AtomicInteger otherParticipants = new AtomicInteger();
+        private volatile String nodeCatalogParticipantId;
 
-        Crawl(String nodeUrl) {
+        Crawl(String nodeId, String nodeUrl) {
+            this.nodeId = nodeId;
             this.nodeUrl = nodeUrl;
+        }
+
+        /**
+         * Whether the participant declared by a sub-catalog is the node's participant: none, the node's id, or the
+         * participant of the node's catalog.
+         */
+        boolean isNodeParticipant(@Nullable String participantId) {
+            return participantId == null || participantId.equals(nodeId) || participantId.equals(nodeCatalogParticipantId);
         }
 
         void logSkipped() {
             var skipped = new ArrayList<String>();
+            if (otherParticipants.get() > 0) {
+                skipped.add(format("%s of other participants than %s, which can be crawled as nodes of their own", otherParticipants.get(), nodeId));
+            }
             if (tooDeep.get() > 0) {
                 skipped.add(format("%s deeper than %s levels (%s)", tooDeep.get(), limits.maxDepth(), "edc.catalog.cache.crawl.depth.max"));
             }
