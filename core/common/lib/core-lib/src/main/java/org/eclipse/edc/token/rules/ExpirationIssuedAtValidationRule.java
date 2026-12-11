@@ -34,6 +34,13 @@ public class ExpirationIssuedAtValidationRule implements TokenValidationRule {
     private final int issuedAtLeeway;
     private final boolean allowNull;
 
+    /**
+     * Creates the rule.
+     *
+     * @param clock          the clock.
+     * @param issuedAtLeeway the leeway on the "issued at" claim, in seconds.
+     * @param allowNull      whether a token without the "expiration time" claim is valid.
+     */
     public ExpirationIssuedAtValidationRule(Clock clock, int issuedAtLeeway, boolean allowNull) {
         this.clock = clock;
         this.issuedAtLeeway = issuedAtLeeway;
