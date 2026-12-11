@@ -73,7 +73,33 @@ class PagingCatalogFetcherTest {
         registerTransformers(typeTransformerRegistry);
 
         fetcher = new PagingCatalogFetcher(messageDispatcherMock, monitor, objectMapper,
-                typeTransformerRegistry, new TitaniumJsonLd(mock()));
+                typeTransformerRegistry, new TitaniumJsonLd(mock()), 1000);
+    }
+
+    @Test
+    void fetchAll_shouldStopAtTheMaximumNumberOfPages() throws JacksonException {
+        var limited = new PagingCatalogFetcher(messageDispatcherMock, monitor, objectMapper, typeTransformerRegistry, new TitaniumJsonLd(mock()), 2);
+        respond(page(catalog(0, 5)), page(catalog(5, 5)), page(catalog(10, 5)));
+
+        var catalog = limited.fetch(PARTICIPANT_CONTEXT_ID, createRequest(), 0, 5);
+
+        assertThat(catalog).succeedsWithin(timeout()).satisfies(c -> assertThat(datasetIds(c)).isEqualTo(ids(0, 10)));
+        assertThat(requests(2)).hasSize(2);
+        verify(monitor).warning(contains("more than 2 pages"));
+    }
+
+    @Test
+    void fetchAll_shouldStopAtTheMaximumNumberOfPages_whenFollowingTheNextLinks() throws JacksonException {
+        var limited = new PagingCatalogFetcher(messageDispatcherMock, monitor, objectMapper, typeTransformerRegistry, new TitaniumJsonLd(mock()), 2);
+        respond(page(catalog(0, 5), "<http://provider/catalog/request?continuationToken=1>; rel=\"next\""),
+                page(catalog(5, 5), "<http://provider/catalog/request?continuationToken=2>; rel=\"next\""),
+                page(catalog(10, 5), "<http://provider/catalog/request?continuationToken=3>; rel=\"next\""));
+
+        var catalog = limited.fetch(PARTICIPANT_CONTEXT_ID, createRequest(), 0, 5);
+
+        assertThat(catalog).succeedsWithin(timeout()).satisfies(c -> assertThat(datasetIds(c)).isEqualTo(ids(0, 10)));
+        assertThat(requests(2)).extracting(CatalogRequestMessage::getPaginationQuery).containsExactly(null, "continuationToken=1");
+        verify(monitor).warning(contains("more than 2 pages"));
     }
 
     @Test

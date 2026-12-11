@@ -65,19 +65,27 @@ public class PagingCatalogFetcher {
     private final ObjectMapper objectMapper;
     private final TypeTransformerRegistry transformerRegistry;
     private final JsonLd jsonLdService;
+    private final int maxPages;
 
+    /**
+     * Creates the fetcher.
+     *
+     * @param maxPages the maximum number of pages fetched for one catalog, the next ones are not fetched, which is logged.
+     */
     public PagingCatalogFetcher(ProtocolRemoteMessageDispatcher messageDispatcher,
-                                Monitor monitor, ObjectMapper objectMapper, TypeTransformerRegistry transformerRegistry, JsonLd jsonLdService) {
+                                Monitor monitor, ObjectMapper objectMapper, TypeTransformerRegistry transformerRegistry, JsonLd jsonLdService,
+                                int maxPages) {
         this.messageDispatcher = messageDispatcher;
         this.monitor = monitor;
         this.objectMapper = objectMapper;
         this.transformerRegistry = transformerRegistry;
         this.jsonLdService = jsonLdService;
+        this.maxPages = maxPages;
     }
 
     /**
      * Gets all the datasets of the catalog, page by page, until the provider returns no next link and a page that is
-     * not full.
+     * not full, or the maximum number of pages is reached.
      *
      * @param participantContextId The local participant context on whose behalf the request is dispatched.
      * @param catalogRequest       The catalog request. This will be copied for every request.
@@ -90,7 +98,7 @@ public class PagingCatalogFetcher {
             return failedFuture(new EdcException("No participant context id provided to dispatch the catalog request"));
         }
 
-        return fetch(participantContextId, catalogRequest, new Page(from, null, true), batchSize);
+        return fetch(participantContextId, catalogRequest, new Page(1, from, null, true), batchSize);
     }
 
     private CompletableFuture<Catalog> fetch(String participantContextId, CatalogRequestMessage catalogRequest, Page page, int batchSize) {
@@ -101,7 +109,7 @@ public class PagingCatalogFetcher {
                     if (result.failed() && page.linkQuery() != null && result.fatalError()) {
                         monitor.warning(format("The catalog request that follows the next link of %s was rejected, fetching the next pages by offset from %s: %s",
                                 catalogRequest.getCounterPartyAddress(), page.offset(), result.getFailureDetail()));
-                        return fetch(participantContextId, catalogRequest, new Page(page.offset(), null, false), batchSize);
+                        return fetch(participantContextId, catalogRequest, new Page(page.number(), page.offset(), null, false), batchSize);
                     }
                     return readCatalogFrom(result)
                             .thenApply(catalog -> copy(catalog).build())
@@ -120,15 +128,20 @@ public class PagingCatalogFetcher {
             if (nextLinkQuery.equals(page.linkQuery())) {
                 monitor.warning(format("The catalog of %s returned the next link that was just followed, fetching the next pages by offset from %s",
                         catalogRequest.getCounterPartyAddress(), nextOffset));
-                next = datasets >= batchSize ? new Page(nextOffset, null, false) : null;
+                next = datasets >= batchSize ? new Page(page.number() + 1, nextOffset, null, false) : null;
             } else {
-                next = new Page(nextOffset, nextLinkQuery, true);
+                next = new Page(page.number() + 1, nextOffset, nextLinkQuery, true);
             }
         } else if (datasets >= batchSize) {
-            next = new Page(nextOffset, null, page.followLinks());
+            next = new Page(page.number() + 1, nextOffset, null, page.followLinks());
         }
 
         if (next == null) {
+            return completedFuture(catalog);
+        }
+        if (next.number() > maxPages) {
+            monitor.warning(format("The catalog of %s has more than %s pages, the next pages are not fetched (%s datasets fetched)",
+                    catalogRequest.getCounterPartyAddress(), maxPages, nextOffset));
             return completedFuture(catalog);
         }
         monitor.debug(format("Fetching the next catalog page of %s from %s%s", catalogRequest.getCounterPartyAddress(), next.offset(),
@@ -190,10 +203,11 @@ public class PagingCatalogFetcher {
     /**
      * The position of a page in the catalog.
      *
+     * @param number      the number of the page, starting from 1.
      * @param offset      the number of datasets before the page.
      * @param linkQuery   the query of the next link that leads to the page, or null to request it by offset.
      * @param followLinks whether the next links of the provider are followed.
      */
-    private record Page(int offset, @Nullable String linkQuery, boolean followLinks) {
+    private record Page(int number, int offset, @Nullable String linkQuery, boolean followLinks) {
     }
 }

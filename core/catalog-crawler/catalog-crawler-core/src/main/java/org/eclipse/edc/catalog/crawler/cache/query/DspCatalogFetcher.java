@@ -25,27 +25,38 @@ import org.eclipse.edc.transform.spi.TypeTransformerRegistry;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import static java.lang.String.format;
 import static java.util.Optional.ofNullable;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.eclipse.edc.federatedcatalog.util.FederatedCatalogUtil.copy;
 
 /**
  * Fetches the catalog of a remote DSP node. Sub-catalogs are fetched recursively so that the returned {@link Catalog}
- * preserves the remote hierarchy.
+ * preserves the remote hierarchy, within the {@link CatalogCrawlLimits}: the sub-catalogs beyond them are not part of the
+ * returned catalog. A sub-catalog served at the address of one of the catalogs that contain it is not fetched again.
+ * <p>
+ * Nothing blocks while waiting for a response: the responses are processed on the threads of the HTTP client, which
+ * would otherwise keep them, e.g. while a sub-catalog is fetched from the same host.
  */
 public class DspCatalogFetcher {
     private static final int INITIAL_OFFSET = 0;
     private static final int BATCH_SIZE = 100;
     private final PagingCatalogFetcher fetcher;
+    private final Monitor monitor;
+    private final CatalogCrawlLimits limits;
 
     public DspCatalogFetcher(ProtocolRemoteMessageDispatcher messageDispatcher,
-                             Monitor monitor, ObjectMapper objectMapper, TypeTransformerRegistry transformerRegistry, JsonLd jsonLdService
-    ) {
-        fetcher = new PagingCatalogFetcher(messageDispatcher, monitor, objectMapper, transformerRegistry, jsonLdService);
+                             Monitor monitor, ObjectMapper objectMapper, TypeTransformerRegistry transformerRegistry, JsonLd jsonLdService,
+                             CatalogCrawlLimits limits) {
+        this.fetcher = new PagingCatalogFetcher(messageDispatcher, monitor, objectMapper, transformerRegistry, jsonLdService, limits.maxPages());
+        this.monitor = monitor;
+        this.limits = limits;
     }
 
     /**
@@ -57,6 +68,12 @@ public class DspCatalogFetcher {
      * @param protocol             the protocol to use
      */
     public CompletableFuture<Catalog> fetch(String participantContextId, String nodeId, String nodeUrl, String protocol) {
+        var crawl = new Crawl(nodeUrl);
+        return fetch(participantContextId, nodeId, nodeUrl, protocol, List.of(nodeUrl), crawl)
+                .whenComplete((catalog, throwable) -> crawl.logSkipped());
+    }
+
+    private CompletableFuture<Catalog> fetch(String participantContextId, String nodeId, String nodeUrl, String protocol, List<String> path, Crawl crawl) {
         var catalogRequest = CatalogRequestMessage.Builder.newInstance()
                 .protocol(protocol)
                 .counterPartyAddress(nodeUrl)
@@ -64,48 +81,103 @@ public class DspCatalogFetcher {
                 .build();
 
         return fetcher.fetch(participantContextId, catalogRequest, INITIAL_OFFSET, BATCH_SIZE)
-                .thenCompose(rootCatalog -> expandCatalog(participantContextId, rootCatalog, protocol));
+                .thenCompose(catalog -> expandCatalog(participantContextId, catalog, protocol, path, crawl));
     }
 
     /**
-     * This will go through the root catalog, and for every {@link Dataset}, that is in fact a {@link Catalog}, it will recurse down
-     * and fetch that {@link Catalog} as well.
+     * This will go through the catalog, and for every {@link Dataset}, that is in fact a {@link Catalog}, it will recurse down
+     * and fetch that {@link Catalog} as well, one after the other.
      * Note that this method will preserve hierarchy, so there could be catalogs within catalogs withing catalogs...
      *
      * @param participantContextId the local participant context on whose behalf the sub-catalogs are fetched
-     * @param rootCatalog the root catalog, e.g. of a catalog server
-     * @param protocol the protocol
+     * @param catalog              the catalog, e.g. of a catalog server
+     * @param protocol             the protocol
+     * @param path                 the addresses of the catalog and of the catalogs that contain it, starting from the node's
+     * @param crawl                the crawl of the node
      * @return a {@link Catalog} that contains expanded subcatalogs
      */
-    private CompletableFuture<Catalog> expandCatalog(String participantContextId, Catalog rootCatalog, String protocol) {
-        var partitions = rootCatalog.getDatasets().stream().collect(Collectors.groupingBy(Dataset::getClass));
+    private CompletableFuture<Catalog> expandCatalog(String participantContextId, Catalog catalog, String protocol, List<String> path, Crawl crawl) {
+        var subCatalogs = catalog.getDatasets().stream()
+                .filter(dataset -> dataset.getClass().equals(Catalog.class))
+                .map(Catalog.class::cast)
+                .toList();
 
-        var subCatalogs = partitions.get(Catalog.class);
-
-        if (subCatalogs == null || subCatalogs.isEmpty()) {
-            return completedFuture(rootCatalog);
+        if (subCatalogs.isEmpty()) {
+            return completedFuture(catalog);
         }
 
-        var expandedSubCatalogs = subCatalogs.stream()
-                .map(ds -> (Catalog) ds)
-                .map(subCatalog -> subCatalog.getDataServices().stream()
-                        .map(DataService::getEndpointUrl)
-                        .filter(Objects::nonNull)
-                        .findFirst()
-                        .map(url -> {
-                            var id = ofNullable(subCatalog.getParticipantId()).orElseGet(rootCatalog::getParticipantId);
-                            return fetch(participantContextId, id, url, protocol); //recurse into the sub-catalog
-                        })
-                        .orElse(null))
+        var datasets = new ArrayList<Dataset>(catalog.getDatasets().stream()
+                .filter(dataset -> dataset.getClass().equals(Dataset.class))
+                .toList());
+
+        var expansion = completedFuture((Void) null);
+        for (var subCatalog : subCatalogs) {
+            expansion = expansion.thenCompose(v -> fetchSubCatalog(participantContextId, catalog, subCatalog, protocol, path, crawl)
+                    .thenAccept(expanded -> expanded.ifPresent(datasets::add)));
+        }
+
+        return expansion.thenApply(v -> copy(catalog, datasets).build());
+    }
+
+    private CompletableFuture<Optional<Catalog>> fetchSubCatalog(String participantContextId, Catalog parent, Catalog subCatalog,
+                                                                 String protocol, List<String> path, Crawl crawl) {
+        var url = subCatalog.getDataServices().stream()
+                .map(DataService::getEndpointUrl)
                 .filter(Objects::nonNull)
-                .map(CompletableFuture::join);
+                .findFirst()
+                .orElse(null);
 
-        var datasets = ofNullable(partitions.get(Dataset.class))
-                .map(ArrayList::new)
-                .orElseGet(ArrayList::new);
-        expandedSubCatalogs.forEach(datasets::add);
-        return completedFuture(copy(rootCatalog, datasets).build());
+        if (url == null) {
+            return completedFuture(Optional.empty());
+        }
 
+        if (path.contains(url)) {
+            monitor.debug(format("The sub-catalog %s of the catalog of %s contains itself, it is not fetched again", url, crawl.nodeUrl));
+            return completedFuture(Optional.empty());
+        }
+
+        if (path.size() > limits.maxDepth()) {
+            crawl.tooDeep.incrementAndGet();
+            return completedFuture(Optional.empty());
+        }
+
+        if (crawl.catalogs.incrementAndGet() > limits.maxCatalogs()) {
+            crawl.tooMany.incrementAndGet();
+            return completedFuture(Optional.empty());
+        }
+
+        var id = ofNullable(subCatalog.getParticipantId()).orElseGet(parent::getParticipantId);
+        var subPath = new ArrayList<>(path);
+        subPath.add(url);
+        return fetch(participantContextId, id, url, protocol, subPath, crawl) //recurse into the sub-catalog
+                .thenApply(Optional::of);
+    }
+
+    /**
+     * The state of the crawl of a node.
+     */
+    private class Crawl {
+        private final String nodeUrl;
+        private final AtomicInteger catalogs = new AtomicInteger(1);
+        private final AtomicInteger tooDeep = new AtomicInteger();
+        private final AtomicInteger tooMany = new AtomicInteger();
+
+        Crawl(String nodeUrl) {
+            this.nodeUrl = nodeUrl;
+        }
+
+        void logSkipped() {
+            var skipped = new ArrayList<String>();
+            if (tooDeep.get() > 0) {
+                skipped.add(format("%s deeper than %s levels (%s)", tooDeep.get(), limits.maxDepth(), "edc.catalog.cache.crawl.depth.max"));
+            }
+            if (tooMany.get() > 0) {
+                skipped.add(format("%s beyond the maximum of %s catalogs (%s)", tooMany.get(), limits.maxCatalogs(), "edc.catalog.cache.crawl.catalogs.max"));
+            }
+            if (!skipped.isEmpty()) {
+                monitor.warning(format("Not all the sub-catalogs of the catalog of %s were fetched: %s", nodeUrl, String.join(", ", skipped)));
+            }
+        }
     }
 
 }
