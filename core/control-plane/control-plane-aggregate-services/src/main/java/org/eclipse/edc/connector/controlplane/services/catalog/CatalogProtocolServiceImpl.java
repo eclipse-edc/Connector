@@ -59,22 +59,26 @@ public class CatalogProtocolServiceImpl implements CatalogProtocolService {
      * The token is verified outside the transaction: verification makes remote calls (DID resolution, the presentation
      * request to the counter-party's credential service), and an enclosing transaction would keep a database
      * connection checked out, idle, for their whole duration.
+     * <p>
+     * The query of the counter-party only applies to the asset id and the public properties of the assets, see
+     * {@link CatalogQuery#restrict}.
      */
     @Override
     @NotNull
     public ServiceResult<Catalog> getCatalog(ParticipantContext participantContext, CatalogRequestMessage message, TokenRepresentation tokenRepresentation) {
-        return protocolTokenValidator.verify(participantContext, tokenRepresentation, message)
-                .map(agent -> transactionContext.execute(() -> {
-                    try (var datasets = datasetResolver.query(participantContext, agent, message.getQuerySpec(), message.getProtocol())) {
-                        var dataServices = dataServiceRegistry.getDataServices(participantContext.getId(), message.getProtocol());
+        return CatalogQuery.restrict(message.getQuerySpec())
+                .compose(querySpec -> protocolTokenValidator.verify(participantContext, tokenRepresentation, message)
+                        .map(agent -> transactionContext.execute(() -> {
+                            try (var datasets = datasetResolver.query(participantContext, agent, querySpec, message.getProtocol())) {
+                                var dataServices = dataServiceRegistry.getDataServices(participantContext.getId(), message.getProtocol());
 
-                        return Catalog.Builder.newInstance()
-                                .dataServices(dataServices)
-                                .datasets(datasets.toList())
-                                .participantId(identityResolver.getParticipantId(participantContext.getId(), message.getProtocol()))
-                                .build();
-                    }
-                }));
+                                return Catalog.Builder.newInstance()
+                                        .dataServices(dataServices)
+                                        .datasets(datasets.toList())
+                                        .participantId(identityResolver.getParticipantId(participantContext.getId(), message.getProtocol()))
+                                        .build();
+                            }
+                        })));
     }
 
     /**
