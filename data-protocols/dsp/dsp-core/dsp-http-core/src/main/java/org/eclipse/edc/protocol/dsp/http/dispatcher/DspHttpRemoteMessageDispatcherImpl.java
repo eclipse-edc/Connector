@@ -14,6 +14,8 @@
 
 package org.eclipse.edc.protocol.dsp.http.dispatcher;
 
+import dev.failsafe.Failsafe;
+import dev.failsafe.RetryPolicy;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
@@ -29,6 +31,7 @@ import org.eclipse.edc.protocol.spi.RequestContext;
 import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.iam.IdentityService;
 import org.eclipse.edc.spi.iam.TokenParameters;
+import org.eclipse.edc.spi.iam.TokenRepresentation;
 import org.eclipse.edc.spi.response.StatusResult;
 import org.eclipse.edc.token.spi.TokenDecorator;
 import org.jetbrains.annotations.NotNull;
@@ -54,17 +57,26 @@ public class DspHttpRemoteMessageDispatcherImpl implements ProtocolRemoteMessage
     private static final String SCOPE_CLAIM = "scope";
     private final Map<Class<? extends ProtocolRemoteMessage>, MessageHandler<?, ?>> handlers = new HashMap<>();
     private final EdcHttpClient httpClient;
+    private final RetryPolicy<Response> retryPolicy;
     private final IdentityService identityService;
     private final RequestScopeExtractorRegistry requestScopeExtractorRegistry;
     private final TokenDecorator tokenDecorator;
     private final AudienceResolver audienceResolver;
 
+    /**
+     * The requests are retried with the given policy, each attempt with a new token: the counter-party may have stored
+     * the id of the token of a previous attempt, which it verified before failing (e.g. with a 503 because the process
+     * is leased), and would then reject the same token. The HTTP client does not retry by itself, for the same reason.
+     */
     public DspHttpRemoteMessageDispatcherImpl(EdcHttpClient httpClient,
+                                              RetryPolicy<Response> retryPolicy,
                                               IdentityService identityService,
                                               TokenDecorator decorator,
                                               RequestScopeExtractorRegistry requestScopeExtractorRegistry,
                                               AudienceResolver audienceResolver) {
-        this.httpClient = httpClient;
+        this.httpClient = httpClient.withMaxRetries(0);
+        // a token that cannot be obtained ends the dispatch, as for the first attempt
+        this.retryPolicy = RetryPolicy.builder(retryPolicy.getConfig()).abortOn(CredentialsUnavailableException.class).build();
         this.identityService = identityService;
         this.requestScopeExtractorRegistry = requestScopeExtractorRegistry;
         this.tokenDecorator = decorator;
@@ -102,18 +114,22 @@ public class DspHttpRemoteMessageDispatcherImpl implements ProtocolRemoteMessage
             }
         }
 
-        return audienceResolver.resolve(message)
-                .map(audience -> tokenDecorator.decorate(tokenParametersBuilder).claims(AUDIENCE_CLAIM, audience).build()) // enforce the audience, ignore anything a decorator might have set
-                .compose(token -> identityService.obtainClientCredentials(participantContextId, token))
-                .map(token -> {
-                    var requestWithAuth = request.newBuilder()
-                            .header("Authorization", token.getToken())
-                            .build();
+        var tokenParameters = audienceResolver.resolve(message)
+                .map(audience -> tokenDecorator.decorate(tokenParametersBuilder).claims(AUDIENCE_CLAIM, audience).build()); // enforce the audience, ignore anything a decorator might have set
+        if (tokenParameters.failed()) {
+            return failedFuture(new EdcException(format("Unable to obtain credentials: %s", tokenParameters.getFailureDetail())));
+        }
 
-                    return httpClient.executeAsync(requestWithAuth, List.of(retryWhenStatusNot2xxOr4xx()))
-                            .thenApply(response -> handleResponse(response, message.getProtocol(), responseType, handler.bodyExtractor));
-                })
-                .orElse(failure -> failedFuture(new EdcException(format("Unable to obtain credentials: %s", failure.getFailureDetail()))));
+        var firstToken = identityService.obtainClientCredentials(participantContextId, tokenParameters.getContent());
+        if (firstToken.failed()) {
+            return failedFuture(new EdcException(format("Unable to obtain credentials: %s", firstToken.getFailureDetail())));
+        }
+
+        return Failsafe.with(retryPolicy)
+                .getStageAsync(context -> context.isFirstAttempt()
+                        ? send(request, firstToken.getContent())
+                        : sendWithNewToken(participantContextId, request, tokenParameters.getContent()))
+                .thenApply(response -> handleResponse(response, message.getProtocol(), responseType, handler.bodyExtractor));
     }
 
     @Override
@@ -122,6 +138,20 @@ public class DspHttpRemoteMessageDispatcherImpl implements ProtocolRemoteMessage
                                                                                 ProtocolResponseBodyExtractor<RB, RSP> bodyExtractor) {
         handlers.put(clazz, new MessageHandler<>((RequestFactory<M, Request>) requestFactory,
                 (ProtocolResponseBodyExtractor<ResponseBody, RSP>) bodyExtractor));
+    }
+
+    private CompletableFuture<Response> sendWithNewToken(String participantContextId, Request request, TokenParameters tokenParameters) {
+        return identityService.obtainClientCredentials(participantContextId, tokenParameters)
+                .map(token -> send(request, token))
+                .orElse(failure -> failedFuture(new CredentialsUnavailableException(format("Unable to obtain credentials: %s", failure.getFailureDetail()))));
+    }
+
+    private CompletableFuture<Response> send(Request request, TokenRepresentation token) {
+        var requestWithAuth = request.newBuilder()
+                .header("Authorization", token.getToken())
+                .build();
+
+        return httpClient.executeAsync(requestWithAuth, List.of(retryWhenStatusNot2xxOr4xx()));
     }
 
     @NotNull
@@ -156,4 +186,9 @@ public class DspHttpRemoteMessageDispatcherImpl implements ProtocolRemoteMessage
             ProtocolResponseBodyExtractor<ResponseBody, R> bodyExtractor) {
     }
 
+    private static class CredentialsUnavailableException extends EdcException {
+        CredentialsUnavailableException(String message) {
+            super(message);
+        }
+    }
 }

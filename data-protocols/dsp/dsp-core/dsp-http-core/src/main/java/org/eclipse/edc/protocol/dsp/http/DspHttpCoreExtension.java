@@ -14,6 +14,8 @@
 
 package org.eclipse.edc.protocol.dsp.http;
 
+import dev.failsafe.RetryPolicy;
+import okhttp3.Response;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequestMessage;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolRemoteMessageDispatcher;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.RequestBasePathProvider;
@@ -60,6 +62,8 @@ public class DspHttpCoreExtension implements ServiceExtension {
     @Inject
     private EdcHttpClient httpClient;
     @Inject
+    private RetryPolicy<Response> retryPolicy;
+    @Inject
     private IdentityService identityService;
     @Inject
     private TypeTransformerRegistry transformerRegistry;
@@ -102,7 +106,7 @@ public class DspHttpCoreExtension implements ServiceExtension {
             tokenDecorator = bldr -> bldr;
         }
 
-        return new DspHttpRemoteMessageDispatcherImpl(httpClient, identityService, tokenDecorator, requestScopeExtractorRegistry, audienceResolver);
+        return new DspHttpRemoteMessageDispatcherImpl(httpClient, retryPolicy, identityService, tokenDecorator, requestScopeExtractorRegistry, audienceResolver);
     }
 
     @Provider

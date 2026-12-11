@@ -14,6 +14,7 @@
 
 package org.eclipse.edc.protocol.dsp.http;
 
+import dev.failsafe.RetryPolicy;
 import org.eclipse.edc.boot.system.injection.ObjectFactory;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequestMessage;
 import org.eclipse.edc.controlplane.iam.AudienceResolver;
@@ -53,6 +54,7 @@ class DspHttpCoreExtensionTest {
         context.registerService(IdentityService.class, identityService);
         context.registerService(AudienceResolver.class, audienceResolver);
         context.registerService(RequestScopeExtractorRegistry.class, requestScopeExtractorRegistry);
+        context.registerService(RetryPolicy.class, RetryPolicy.ofDefaults());
     }
 
     @Test
