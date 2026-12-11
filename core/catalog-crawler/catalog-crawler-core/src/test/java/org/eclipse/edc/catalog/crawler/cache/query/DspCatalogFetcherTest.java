@@ -17,10 +17,13 @@ package org.eclipse.edc.catalog.crawler.cache.query;
 import jakarta.json.JsonObject;
 import org.eclipse.edc.connector.controlplane.catalog.spi.Catalog;
 import org.eclipse.edc.connector.controlplane.catalog.spi.CatalogRequestMessage;
+import org.eclipse.edc.connector.controlplane.catalog.spi.DataService;
+import org.eclipse.edc.connector.controlplane.catalog.spi.Dataset;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolRemoteMessageDispatcher;
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolResponse;
 import org.eclipse.edc.json.JsonMapperFactory;
 import org.eclipse.edc.jsonld.TitaniumJsonLd;
+import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.response.StatusResult;
 import org.eclipse.edc.transform.TypeTransformerRegistryImpl;
 import org.eclipse.edc.transform.spi.TypeTransformerRegistry;
@@ -29,17 +32,28 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.eclipse.edc.catalog.crawler.TestUtil.buildCatalog;
 import static org.eclipse.edc.catalog.crawler.TestUtil.createCatalog;
 import static org.eclipse.edc.catalog.crawler.TestUtil.registerTransformers;
 import static org.eclipse.edc.jsonld.test.TestJsonLd.expand;
 import static org.eclipse.edc.protocol.dsp.spi.type.Dsp2025Constants.DATASPACE_PROTOCOL_HTTP_V_2025_1;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DspCatalogFetcherTest {
@@ -50,8 +64,8 @@ class DspCatalogFetcherTest {
     private final ProtocolRemoteMessageDispatcher messageDispatcher = mock();
     private final TypeTransformerRegistry typeTransformerRegistry = new TypeTransformerRegistryImpl(mock());
     private final ObjectMapper objectMapper = JsonMapperFactory.defaultJsonMapper();
-    private final DspCatalogFetcher fetcher = new DspCatalogFetcher(messageDispatcher,
-            mock(), objectMapper, typeTransformerRegistry, new TitaniumJsonLd(mock()));
+    private final Monitor monitor = mock();
+    private final DspCatalogFetcher fetcher = fetcher(new CatalogCrawlLimits(2, 100, 1000));
 
     @BeforeEach
     void setup() {
@@ -103,6 +117,122 @@ class DspCatalogFetcherTest {
                                 .allMatch(dataset -> dataset.getId().equals("nested-catalog-id") ||
                                         dataset.getId().equals("root-catalog-id-dataset")),
                         "Contains root catalog datasets plus nested catalog datasets");
+    }
+
+    @Test
+    void fetch_shouldExpandSubCatalogs_whenResponsesCompleteOnTheSameThread() {
+        // e.g. all the requests the HTTP client sends concurrently to a host are in use, the sub-catalog request waits for one
+        var responder = Executors.newSingleThreadExecutor();
+        try {
+            var subCatalog = catalogAt("sub-catalog", "https://example.com/sub");
+            serve(Map.of(NODE_URL, catalogAt("root-catalog", NODE_URL, subCatalog), "https://example.com/sub", subCatalog), responder);
+
+            assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                    .succeedsWithin(Duration.ofSeconds(5))
+                    .satisfies(catalog -> assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("sub-catalog"));
+        } finally {
+            responder.shutdownNow();
+        }
+    }
+
+    @Test
+    void fetch_shouldKeepTheOrderOfTheDatasets() {
+        var first = catalogAt("first", "https://example.com/first");
+        var second = catalogAt("second", "https://example.com/second");
+        var root = buildCatalog("root-catalog")
+                .dataServices(List.of(DataService.Builder.newInstance().endpointUrl(NODE_URL).build()))
+                .datasets(new ArrayList<>(List.of(first, Dataset.Builder.newInstance().id("dataset").build(), second)))
+                .build();
+        serve(Map.of(NODE_URL, root, "https://example.com/first", first, "https://example.com/second", second), Runnable::run);
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("dataset", "first", "second"));
+    }
+
+    @Test
+    void fetch_shouldNotFetchSubCatalogs_deeperThanTheMaximumDepth() {
+        var level2 = catalogAt("level-2", "https://example.com/level-2");
+        var level1 = catalogAt("level-1", "https://example.com/level-1", level2);
+        serve(Map.of(NODE_URL, catalogAt("root-catalog", NODE_URL, level1),
+                "https://example.com/level-1", level1, "https://example.com/level-2", level2), Runnable::run);
+
+        var result = fetcher(new CatalogCrawlLimits(1, 100, 1000)).fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1);
+
+        assertThat(result).succeedsWithin(Duration.ofSeconds(5)).satisfies(catalog -> {
+            assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("level-1");
+            assertThat(((Catalog) catalog.getDatasets().get(0)).getDatasets()).isEmpty();
+        });
+        verify(messageDispatcher, times(2)).dispatch(any(), any(), any(CatalogRequestMessage.class));
+        verify(monitor).warning(contains("1 deeper than 1 levels"));
+    }
+
+    @Test
+    void fetch_shouldNotFetchMoreCatalogs_thanTheMaximum() {
+        var subCatalogs = List.of(catalogAt("a", "https://example.com/a"), catalogAt("b", "https://example.com/b"), catalogAt("c", "https://example.com/c"));
+        serve(Map.of(NODE_URL, catalogAt("root-catalog", NODE_URL, subCatalogs.toArray(Catalog[]::new)),
+                "https://example.com/a", subCatalogs.get(0), "https://example.com/b", subCatalogs.get(1), "https://example.com/c", subCatalogs.get(2)), Runnable::run);
+
+        var result = fetcher(new CatalogCrawlLimits(2, 2, 1000)).fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1);
+
+        assertThat(result).succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("a"));
+        verify(messageDispatcher, times(2)).dispatch(any(), any(), any(CatalogRequestMessage.class));
+        verify(monitor).warning(contains("2 beyond the maximum of 2 catalogs"));
+    }
+
+    @Test
+    void fetch_shouldNotFetchAgain_subCatalogsServedAtTheAddressOfAnEnclosingCatalog() {
+        var backToTheNode = catalogAt("back-to-the-node", NODE_URL);
+        var backToTheSubCatalog = catalogAt("back-to-the-sub-catalog", "https://example.com/sub");
+        var subCatalog = catalogAt("sub-catalog", "https://example.com/sub", backToTheNode, backToTheSubCatalog);
+        serve(Map.of(NODE_URL, catalogAt("root-catalog", NODE_URL, subCatalog, catalogAt("itself", NODE_URL)), "https://example.com/sub", subCatalog), Runnable::run);
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> {
+                    assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("sub-catalog");
+                    assertThat(((Catalog) catalog.getDatasets().get(0)).getDatasets()).isEmpty();
+                });
+        verify(messageDispatcher, times(2)).dispatch(any(), any(), any(CatalogRequestMessage.class));
+        verify(monitor, never()).warning(any(String.class));
+    }
+
+    @Test
+    void fetch_shouldFetchSubCatalogsServedAtTheSameAddress() {
+        var subCatalog = catalogAt("sub-catalog", "https://example.com/sub");
+        var sameAddress = catalogAt("same-address", "https://example.com/sub");
+        serve(Map.of(NODE_URL, catalogAt("root-catalog", NODE_URL, subCatalog, sameAddress), "https://example.com/sub", subCatalog), Runnable::run);
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("sub-catalog", "sub-catalog"));
+        verify(messageDispatcher, times(3)).dispatch(any(), any(), any(CatalogRequestMessage.class));
+    }
+
+    private DspCatalogFetcher fetcher(CatalogCrawlLimits limits) {
+        return new DspCatalogFetcher(messageDispatcher, monitor, objectMapper, typeTransformerRegistry, new TitaniumJsonLd(mock()), limits);
+    }
+
+    /**
+     * A catalog served at the given url, that contains the given sub-catalogs.
+     */
+    private Catalog catalogAt(String id, String url, Catalog... subCatalogs) {
+        return buildCatalog(id)
+                .dataServices(List.of(DataService.Builder.newInstance().endpointUrl(url).build()))
+                .datasets(new ArrayList<>(List.of(subCatalogs)))
+                .build();
+    }
+
+    /**
+     * Serves the catalogs by url, completing the responses on the given executor.
+     */
+    private void serve(Map<String, Catalog> catalogs, Executor executor) {
+        when(messageDispatcher.dispatch(eq(PARTICIPANT_CONTEXT_ID), eq(ProtocolResponse.class), any(CatalogRequestMessage.class)))
+                .thenAnswer(invocation -> {
+                    var url = invocation.getArgument(2, CatalogRequestMessage.class).getCounterPartyAddress();
+                    return CompletableFuture.supplyAsync(() -> toBytes(catalogs.get(url)), executor);
+                });
     }
 
     private StatusResult<ProtocolResponse> toBytes(Catalog catalog) {
