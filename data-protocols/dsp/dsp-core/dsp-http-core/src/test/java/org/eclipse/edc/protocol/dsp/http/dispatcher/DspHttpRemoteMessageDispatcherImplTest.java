@@ -14,6 +14,7 @@
 
 package org.eclipse.edc.protocol.dsp.http.dispatcher;
 
+import dev.failsafe.RetryPolicy;
 import okhttp3.MediaType;
 import okhttp3.Protocol;
 import okhttp3.Request;
@@ -26,6 +27,7 @@ import org.eclipse.edc.connector.controlplane.services.spi.protocol.RequestFacto
 import org.eclipse.edc.controlplane.ProtocolRemoteMessage;
 import org.eclipse.edc.controlplane.iam.AudienceResolver;
 import org.eclipse.edc.http.spi.EdcHttpClient;
+import org.eclipse.edc.http.spi.EdcHttpClientException;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.context.request.spi.RequestScopeExtractorRegistry;
 import org.eclipse.edc.policy.model.Policy;
@@ -49,6 +51,7 @@ import java.util.Set;
 
 import static java.time.temporal.ChronoUnit.SECONDS;
 import static java.util.concurrent.CompletableFuture.completedFuture;
+import static java.util.concurrent.CompletableFuture.failedFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.eclipse.edc.spi.response.ResponseStatus.ERROR_RETRY;
@@ -59,6 +62,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -81,8 +85,19 @@ class DspHttpRemoteMessageDispatcherImplTest {
             .identity("participantId")
             .build();
 
+    private final RetryPolicy<okhttp3.Response> retryPolicy = RetryPolicy.<okhttp3.Response>builder().withMaxRetries(2).build();
+
     private final ProtocolRemoteMessageDispatcher dispatcher =
-            new DspHttpRemoteMessageDispatcherImpl(httpClient, identityService, tokenDecorator, requestScopeExtractorRegistry, audienceResolver);
+            new DspHttpRemoteMessageDispatcherImpl(withoutRetries(httpClient), retryPolicy, identityService, tokenDecorator, requestScopeExtractorRegistry, audienceResolver);
+
+    /**
+     * The client configured in the runtime, that returns the given client when its retries are disabled.
+     */
+    private static EdcHttpClient withoutRetries(EdcHttpClient client) {
+        EdcHttpClient configured = mock();
+        when(configured.withMaxRetries(0)).thenReturn(client);
+        return configured;
+    }
 
     private static okhttp3.Response dummyResponse(int code) {
         return dummyResponseBuilder(code)
@@ -225,6 +240,62 @@ class DspHttpRemoteMessageDispatcherImplTest {
                 .withThrowableThat().withCauseInstanceOf(EdcException.class).withMessageContaining("credentials");
 
         verifyNoInteractions(httpClient);
+    }
+
+    @Test
+    void dispatch_shouldRetryWithNewToken_whenAttemptFails() {
+        dispatcher.registerMessage(TestMessage.class, requestFactory, mock());
+        when(audienceResolver.resolve(any())).thenReturn(Result.success(AUDIENCE_VALUE));
+        when(requestFactory.createRequest(any())).thenReturn(new Request.Builder().url("http://url").build());
+        when(identityService.obtainClientCredentials(any(), any())).thenReturn(
+                Result.success(TokenRepresentation.Builder.newInstance().token("first").build()),
+                Result.success(TokenRepresentation.Builder.newInstance().token("second").build()));
+        when(httpClient.executeAsync(any(), isA(List.class))).thenReturn(
+                failedFuture(new EdcHttpClientException("unavailable", 503, "")),
+                completedFuture(dummyResponse(200)));
+
+        var result = dispatcher.dispatch(participantContext.getId(), String.class, new TestMessage());
+
+        assertThat(result).succeedsWithin(timeout);
+        var captor = ArgumentCaptor.forClass(Request.class);
+        verify(httpClient, times(2)).executeAsync(captor.capture(), isA(List.class));
+        assertThat(captor.getAllValues()).extracting(r -> r.header("Authorization")).containsExactly("first", "second");
+        var tokenParameters = ArgumentCaptor.forClass(TokenParameters.class);
+        verify(identityService, times(2)).obtainClientCredentials(eq(participantContext.getId()), tokenParameters.capture());
+        assertThat(tokenParameters.getAllValues()).allSatisfy(parameters -> assertThat(parameters.getStringClaim(AUDIENCE_CLAIM)).isEqualTo(AUDIENCE_VALUE));
+    }
+
+    @Test
+    void dispatch_shouldFail_whenAttemptsAreExhausted() {
+        dispatcher.registerMessage(TestMessage.class, requestFactory, mock());
+        when(audienceResolver.resolve(any())).thenReturn(Result.success(AUDIENCE_VALUE));
+        when(requestFactory.createRequest(any())).thenReturn(new Request.Builder().url("http://url").build());
+        when(identityService.obtainClientCredentials(any(), any()))
+                .thenReturn(Result.success(TokenRepresentation.Builder.newInstance().token("token").build()));
+        when(httpClient.executeAsync(any(), isA(List.class))).thenReturn(failedFuture(new EdcHttpClientException("unavailable", 503, "")));
+
+        var result = dispatcher.dispatch(participantContext.getId(), String.class, new TestMessage());
+
+        assertThat(result).failsWithin(timeout).withThrowableThat().withCauseInstanceOf(EdcHttpClientException.class);
+        verify(httpClient, times(3)).executeAsync(any(), isA(List.class));
+        verify(identityService, times(3)).obtainClientCredentials(any(), any());
+    }
+
+    @Test
+    void dispatch_shouldStopRetrying_whenNewTokenCannotBeObtained() {
+        dispatcher.registerMessage(TestMessage.class, requestFactory, mock());
+        when(audienceResolver.resolve(any())).thenReturn(Result.success(AUDIENCE_VALUE));
+        when(requestFactory.createRequest(any())).thenReturn(new Request.Builder().url("http://url").build());
+        when(identityService.obtainClientCredentials(any(), any())).thenReturn(
+                Result.success(TokenRepresentation.Builder.newInstance().token("first").build()),
+                Result.failure("error"));
+        when(httpClient.executeAsync(any(), isA(List.class))).thenReturn(failedFuture(new EdcHttpClientException("unavailable", 503, "")));
+
+        var result = dispatcher.dispatch(participantContext.getId(), String.class, new TestMessage());
+
+        assertThat(result).failsWithin(timeout).withThrowableThat().withCauseInstanceOf(EdcException.class).withMessageContaining("credentials");
+        verify(httpClient).executeAsync(any(), isA(List.class));
+        verify(identityService, times(2)).obtainClientCredentials(any(), any());
     }
 
     @Test

@@ -31,6 +31,7 @@ import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.PermissionDto;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.PolicyDto;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.QuerySpectDto;
+import org.eclipse.edc.connector.controlplane.transfer.spi.store.TransferProcessStore;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates;
 import org.eclipse.edc.iam.decentralizedclaims.spi.credentialservice.CredentialService;
 import org.eclipse.edc.iam.decentralizedclaims.spi.credentialservice.CredentialServiceEndToEndExtension;
@@ -451,6 +452,42 @@ class VirtualDcpTransferPullEndToEndTest {
             var transferProcessId = connectorClient.startTransfer(participants.consumer().contextId(), participants.consumer().profile(), participants.provider().contextId(), providerAddress, participants.provider().id(), assetId, "NonFinite-PULL");
 
             connectorClient.waitTransferInState(participants.consumer().contextId(), transferProcessId, TransferProcessStates.TERMINATED);
+        }
+
+        /**
+         * The provider answers 503 to the suspension message after verifying its token, because its transfer process is
+         * leased (e.g. being processed by its state machine). The consumer's HTTP client retries the same request, with
+         * the same token: once the lease is released, the suspension is expected to go through.
+         */
+        @Test
+        void suspendByConsumer_shouldSucceed_whenProviderTransferIsTemporarilyLeased(ManagementApiClientV5 connectorClient,
+                                                                                     Participants participants,
+                                                                                     @Runtime(Runtimes.ControlPlane.NAME) TransferProcessStore transferProcessStore) {
+            var providerAddress = participants.provider().getProtocolEndpoint();
+
+            var assetId = setup(connectorClient, participants.provider());
+            var transferProcessId = connectorClient.startTransfer(participants.consumer().contextId(), participants.consumer().profile(), participants.provider().contextId(), providerAddress, participants.provider().id(), assetId, "NonFinite-PULL");
+            var providerTransferId = connectorClient.transfers().getTransferProcess(participants.consumer().contextId(), transferProcessId).getCorrelationId();
+            connectorClient.waitTransferInState(participants.provider().contextId(), providerTransferId, TransferProcessStates.STARTED);
+
+            var leased = transferProcessStore.findByIdAndLease(providerTransferId);
+            assertThat(leased.succeeded()).isTrue();
+
+            connectorClient.transfers().suspendTransfer(participants.consumer().contextId(), transferProcessId, "Suspending for test");
+
+            // the lease is released while the consumer's HTTP client is still retrying (default: 5 retries, 0.5-10 s backoff)
+            await().pollDelay(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(3)).until(() -> true);
+            transferProcessStore.breakLease(leased.getContent());
+
+            var finalStates = Set.of(TransferProcessStates.SUSPENDED.name(), TransferProcessStates.TERMINATING.name(), TransferProcessStates.TERMINATED.name());
+            await().atMost(Duration.ofSeconds(60)).until(() -> finalStates.contains(
+                    connectorClient.transfers().getTransferProcess(participants.consumer().contextId(), transferProcessId).getState()));
+
+            var consumerTransfer = connectorClient.transfers().getTransferProcess(participants.consumer().contextId(), transferProcessId);
+            assertThat(consumerTransfer.getState())
+                    .as("consumer transfer process state, error: %s", consumerTransfer.getErrorDetail())
+                    .isEqualTo(TransferProcessStates.SUSPENDED.name());
+            connectorClient.waitTransferInState(participants.provider().contextId(), providerTransferId, TransferProcessStates.SUSPENDED);
         }
 
         @Test
