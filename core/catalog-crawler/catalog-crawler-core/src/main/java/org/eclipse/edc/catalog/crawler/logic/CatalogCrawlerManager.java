@@ -14,6 +14,7 @@
 
 package org.eclipse.edc.catalog.crawler.logic;
 
+import org.eclipse.edc.catalog.crawler.cache.query.CatalogCrawlTimeoutException;
 import org.eclipse.edc.catalog.crawler.cache.query.DspCatalogFetcher;
 import org.eclipse.edc.catalog.spi.CatalogConstants;
 import org.eclipse.edc.catalog.spi.CatalogCrawlerConfiguration;
@@ -34,7 +35,9 @@ import java.net.ConnectException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -43,9 +46,14 @@ import static java.lang.String.format;
 import static org.eclipse.edc.catalog.spi.CatalogCrawlerConfiguration.CATALOG_CRAWLER_ENABLED_SETTING;
 
 /**
- * Catalog Crawler Manager
+ * Catalog Crawler Manager: crawls the target nodes of every active participant context, every period. A node whose
+ * crawl, retries included, is still in progress when the next period starts is not crawled again in that period. A
+ * crawl that times out is not retried: the node is crawled again at the next period.
  */
 public class CatalogCrawlerManager {
+
+    private static final String PERIOD_SETTING = "edc.catalog.cache.execution.period.seconds";
+    private final Set<CrawlKey> inProgress = ConcurrentHashMap.newKeySet();
 
     private Monitor monitor;
     private TargetNodeDirectory directory;
@@ -98,17 +106,22 @@ public class CatalogCrawlerManager {
     }
 
     private void crawlCatalogs() {
-        var workItems = activeParticipantContextIds().stream()
+        var nodes = activeParticipantContextIds().stream()
                 .flatMap(participantContextId -> {
                     store.deleteExpired(participantContextId);
                     store.expireAll(participantContextId);
                     return directory.getAll(participantContextId).stream();
                 })
                 .filter(nodeFilter) // use all nodes EXCEPT self
+                .toList();
+        var workItems = nodes.stream()
+                .filter(this::startCrawl)
                 .map(node -> new TargetNodeRetryCount(0, node))
                 .toList();
 
-        if (workItems.isEmpty()) {
+        if (workItems.isEmpty() && !nodes.isEmpty()) {
+            monitor.debug("All the nodes are still being crawled. Next execution in %s".formatted(Duration.ofSeconds(configuration.periodSeconds())));
+        } else if (workItems.isEmpty()) {
             monitor.debug("No node to crawl, to disable the crawler, please configure the '%s' setting accordingly. Next execution in %s"
                     .formatted(CATALOG_CRAWLER_ENABLED_SETTING, Duration.ofSeconds(configuration.periodSeconds())));
         } else {
@@ -140,18 +153,39 @@ public class CatalogCrawlerManager {
                 .toList();
     }
 
+    /**
+     * Whether the crawl of the node can start: it can't while its previous crawl, retries included, is in progress.
+     */
+    private boolean startCrawl(TargetNode node) {
+        if (inProgress.add(CrawlKey.of(node))) {
+            return true;
+        }
+        monitor.info(format("Node [%s] is still being crawled, it is not crawled again in this period: its entry in the cache expires until its crawl completes. " +
+                "The period (%s) should be longer than the crawl of a node", node.id(), PERIOD_SETTING));
+        return false;
+    }
+
+    private void endCrawl(TargetNode node) {
+        inProgress.remove(CrawlKey.of(node));
+    }
+
     private Runnable createCrawler(TargetNodeRetryCount item) {
         return () -> {
             var targetNode = item.targetNode();
             var protocol = targetNode.supportedProtocols().stream().findFirst().orElse(null);
             if (protocol == null) {
                 monitor.warning(format("Node [%s] does not declare any supported protocol, skipping", targetNode.id()));
+                endCrawl(targetNode);
                 return;
             }
 
-            catalogFetcher.fetch(targetNode.participantContextId(), targetNode.counterPartyId(), targetNode.targetUrl(), protocol)
-                    .thenAccept(catalog -> persist(targetNode.participantContextId(), targetNode.targetUrl(), catalog))
-                    .whenComplete((v, throwable) -> onCompletion(item, throwable));
+            try {
+                catalogFetcher.fetch(targetNode.participantContextId(), targetNode.counterPartyId(), targetNode.targetUrl(), protocol)
+                        .thenAccept(catalog -> persist(targetNode.participantContextId(), targetNode.targetUrl(), catalog))
+                        .whenComplete((v, throwable) -> onCompletion(item, throwable));
+            } catch (Exception exception) {
+                onCompletion(item, exception);
+            }
         };
     }
 
@@ -159,7 +193,13 @@ public class CatalogCrawlerManager {
         var targetNode = item.targetNode();
         if (throwable == null) {
             monitor.debug(format("Node [%s] is done", targetNode.id()));
+            endCrawl(targetNode);
             publishCrawled(targetNode, null);
+        } else if (unwrap(throwable) instanceof CatalogCrawlTimeoutException timeout) {
+            // the crawl is not retried: the node is crawled again at the next period
+            monitor.warning(timeout.getMessage());
+            endCrawl(targetNode);
+            publishCrawled(targetNode, timeout);
         } else {
 
             if (throwable.getCause() instanceof ConnectException connectException) {
@@ -171,6 +211,7 @@ public class CatalogCrawlerManager {
             var retries = item.retries() + 1;
             if (retries > configuration.maxRetries()) {
                 monitor.severe(format("The following Node has errored out more than %d times. We'll discard it now: [%s]", configuration.maxRetries(), item));
+                endCrawl(targetNode);
                 // the failure is only notified once it is terminal, i.e. there are no retries left
                 publishCrawled(targetNode, throwable);
             } else {
@@ -189,14 +230,15 @@ public class CatalogCrawlerManager {
                 .success(throwable == null);
 
         if (throwable != null) {
-            var cause = throwable;
-            if (throwable instanceof CompletionException && throwable.getCause() != null) {
-                cause = throwable.getCause();
-            }
+            var cause = unwrap(throwable);
             event.errorMessage(cause.getMessage() != null ? cause.getMessage() : "Crawling the node failed with an unknown error");
         }
 
         eventRouter.publish(event.build());
+    }
+
+    private static Throwable unwrap(Throwable throwable) {
+        return throwable instanceof CompletionException && throwable.getCause() != null ? throwable.getCause() : throwable;
     }
 
     private void persist(String participantContextId, String source, Catalog catalog) {
@@ -206,6 +248,15 @@ public class CatalogCrawlerManager {
 
     private record TargetNodeRetryCount(int retries, TargetNode targetNode) {
 
+    }
+
+    /**
+     * Identifies the crawl of a node for a participant context.
+     */
+    private record CrawlKey(String participantContextId, String nodeId) {
+        static CrawlKey of(TargetNode node) {
+            return new CrawlKey(node.participantContextId(), node.id());
+        }
     }
 
     public static final class Builder {

@@ -18,7 +18,8 @@ import org.eclipse.edc.runtime.metamodel.annotation.Setting;
 import org.eclipse.edc.runtime.metamodel.annotation.Settings;
 
 /**
- * How much is fetched when crawling a node. What is beyond a limit is not fetched, the crawl keeps what was fetched.
+ * How much is fetched when crawling a node. What is beyond a limit is not fetched, the crawl keeps what was fetched. A
+ * crawl that takes longer than the timeout fails.
  */
 @Settings
 public record CatalogCrawlLimits(
@@ -39,7 +40,16 @@ public record CatalogCrawlLimits(
                 description = "The maximum number of pages fetched for one catalog. Further pages are not fetched, which is logged",
                 key = "edc.catalog.cache.crawl.pages.max",
                 defaultValue = "1000")
-        int maxPages
+        int maxPages,
+
+        @Setting(
+                description = "The maximum time, in seconds, of the crawl of a node, sub-catalogs and pages included. A crawl that takes longer fails, and is retried as any failed crawl",
+                key = TIMEOUT_SETTING,
+                defaultValue = "600")
+        long timeoutSeconds
 
 ) {
+
+    public static final String TIMEOUT_SETTING = "edc.catalog.cache.crawl.timeout.seconds";
+
 }
