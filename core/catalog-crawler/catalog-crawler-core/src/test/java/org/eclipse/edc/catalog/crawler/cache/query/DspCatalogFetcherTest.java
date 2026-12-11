@@ -29,11 +29,13 @@ import org.eclipse.edc.transform.TypeTransformerRegistryImpl;
 import org.eclipse.edc.transform.spi.TypeTransformerRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -210,6 +212,61 @@ class DspCatalogFetcherTest {
         verify(messageDispatcher, times(3)).dispatch(any(), any(), any(CatalogRequestMessage.class));
     }
 
+    @Test
+    void fetch_shouldRequestTheSubCatalogsFromTheNodesParticipant() {
+        var withoutParticipant = catalogOf(null, "without-participant", "https://example.com/without");
+        var ofTheNode = catalogOf(NODE_ID, "of-the-node", "https://example.com/node");
+        var ofTheNodeCatalog = catalogOf("test-participant", "of-the-node-catalog", "https://example.com/catalog");
+        serve(Map.of(NODE_URL, catalogOf("test-participant", "root-catalog", NODE_URL, withoutParticipant, ofTheNode, ofTheNodeCatalog),
+                "https://example.com/without", withoutParticipant, "https://example.com/node", ofTheNode, "https://example.com/catalog", ofTheNodeCatalog), Runnable::run);
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> assertThat(catalog.getDatasets()).extracting(Dataset::getId)
+                        .containsExactly("without-participant", "of-the-node", "of-the-node-catalog"));
+        var requests = ArgumentCaptor.forClass(CatalogRequestMessage.class);
+        verify(messageDispatcher, times(4)).dispatch(any(), any(), requests.capture());
+        assertThat(requests.getAllValues()).extracting(CatalogRequestMessage::getCounterPartyId).containsOnly(NODE_ID);
+    }
+
+    @Test
+    void fetch_shouldNotFetchTheSubCatalogsOfOtherParticipants() {
+        var ofTheNode = catalogOf(NODE_ID, "of-the-node", "https://example.com/node");
+        var ofAnotherParticipant = catalogOf("another-participant", "of-another-participant", "https://example.com/other");
+        serve(Map.of(NODE_URL, catalogOf("test-participant", "root-catalog", NODE_URL, ofAnotherParticipant, ofTheNode),
+                "https://example.com/node", ofTheNode, "https://example.com/other", ofAnotherParticipant), Runnable::run);
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("of-the-node"));
+        var requests = ArgumentCaptor.forClass(CatalogRequestMessage.class);
+        verify(messageDispatcher, times(2)).dispatch(any(), any(), requests.capture());
+        assertThat(requests.getAllValues()).extracting(CatalogRequestMessage::getCounterPartyAddress).doesNotContain("https://example.com/other");
+        verify(monitor).warning(contains("1 of other participants than " + NODE_ID));
+    }
+
+    @Test
+    void fetch_shouldRequestTheNestedSubCatalogsFromTheNodesParticipant() {
+        var withoutParticipant = catalogOf(null, "without-participant", "https://example.com/level-2");
+        var ofAnotherParticipant = catalogOf("another-participant", "of-another-participant", "https://example.com/other");
+        var listed = catalogOf(NODE_ID, "level-1", "https://example.com/level-1");
+        // the catalog served at the address of the sub-catalog declares another participant than its listing
+        var served = catalogOf("another-participant", "level-1", "https://example.com/level-1", withoutParticipant, ofAnotherParticipant);
+        serve(Map.of(NODE_URL, catalogOf("test-participant", "root-catalog", NODE_URL, listed),
+                "https://example.com/level-1", served, "https://example.com/level-2", withoutParticipant,
+                "https://example.com/other", ofAnotherParticipant), Runnable::run);
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> assertThat(((Catalog) catalog.getDatasets().get(0)).getDatasets())
+                        .extracting(Dataset::getId).containsExactly("without-participant"));
+        var requests = ArgumentCaptor.forClass(CatalogRequestMessage.class);
+        verify(messageDispatcher, times(3)).dispatch(any(), any(), requests.capture());
+        assertThat(requests.getAllValues()).extracting(CatalogRequestMessage::getCounterPartyAddress)
+                .containsExactly(NODE_URL, "https://example.com/level-1", "https://example.com/level-2");
+        assertThat(requests.getAllValues()).extracting(CatalogRequestMessage::getCounterPartyId).containsOnly(NODE_ID);
+    }
+
     private DspCatalogFetcher fetcher(CatalogCrawlLimits limits) {
         return new DspCatalogFetcher(messageDispatcher, monitor, objectMapper, typeTransformerRegistry, new TitaniumJsonLd(mock()), limits);
     }
@@ -219,6 +276,19 @@ class DspCatalogFetcherTest {
      */
     private Catalog catalogAt(String id, String url, Catalog... subCatalogs) {
         return buildCatalog(id)
+                .dataServices(List.of(DataService.Builder.newInstance().endpointUrl(url).build()))
+                .datasets(new ArrayList<>(List.of(subCatalogs)))
+                .build();
+    }
+
+    /**
+     * A catalog of the given participant, served at the given url, that contains the given sub-catalogs.
+     */
+    private Catalog catalogOf(String participantId, String id, String url, Catalog... subCatalogs) {
+        return Catalog.Builder.newInstance()
+                .id(id)
+                .participantId(participantId)
+                .properties(new HashMap<>())
                 .dataServices(List.of(DataService.Builder.newInstance().endpointUrl(url).build()))
                 .datasets(new ArrayList<>(List.of(subCatalogs)))
                 .build();
