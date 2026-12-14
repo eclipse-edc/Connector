@@ -33,6 +33,9 @@ import org.eclipse.edc.transform.spi.TransformerContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -42,8 +45,10 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.eclipse.edc.iam.decentralizedclaims.transform.TestData.EXAMPLE_JWT_VP;
 import static org.eclipse.edc.iam.decentralizedclaims.transform.TestData.EXAMPLE_JWT_VP_EMPTY_CREDENTIALS_ARRAY;
 import static org.eclipse.edc.iam.decentralizedclaims.transform.TestData.EXAMPLE_JWT_VP_SINGLE_VC;
@@ -226,6 +231,37 @@ class JwtToVerifiablePresentationTransformerTest {
         assertThat(vp.getTypes()).containsExactlyInAnyOrder("VerifiablePresentation", "ExamplePresentation");
         assertThat(vp.getCredentials()).hasSize(2);
         verify(context, never()).reportProblem(anyString());
+    }
+
+    @DisplayName("VCDM 2.0 JWT with an enveloped VC without type or id")
+    @ParameterizedTest
+    @MethodSource("incompleteEnvelopedCredentials")
+    void transform_plainPresentation_incompleteEnvelopedCredential(Map<String, Object> credential, String problem) throws ParseException {
+        var claims = new JWTClaimsSet.Builder(SignedJWT.parse(plainPresentation()).getJWTClaimsSet())
+                .claim("verifiableCredential", List.of(credential))
+                .build();
+
+        assertThatNoException().isThrownBy(() -> transformer.transform(unsignedJwt(claims), context));
+        verify(context).reportProblem(contains(problem));
+    }
+
+    private static Stream<Arguments> incompleteEnvelopedCredentials() {
+        return Stream.of(
+                Arguments.of(Map.of("id", "data:application/vc+jwt,ey"), "'type' must be an EnvelopedVerifiableCredential"),
+                Arguments.of(Map.of("type", "EnvelopedVerifiableCredential"), "must have their VC token encoded in the 'id' property"),
+                Arguments.of(Map.of("type", "EnvelopedVerifiableCredential", "id", 42), "must have their VC token encoded in the 'id' property")
+        );
+    }
+
+    @DisplayName("VCDM 1.1 JWT with a VC that is neither a JWT nor a JSON object")
+    @Test
+    void transform_vcdm11_credentialOfUnknownShape() throws ParseException {
+        var claims = new JWTClaimsSet.Builder(SignedJWT.parse(EXAMPLE_JWT_VP).getJWTClaimsSet())
+                .claim("vp", Map.of("type", List.of("VerifiablePresentation"), "verifiableCredential", List.of(42)))
+                .build();
+
+        assertThatNoException().isThrownBy(() -> transformer.transform(unsignedJwt(claims), context));
+        verify(context).reportProblem(contains("neither a JWT nor a JSON object"));
     }
 
     @DisplayName("VCDM 2.0 JWT is neither a VerifiablePresentation nor an EnvelopedVerifiablePresentation")

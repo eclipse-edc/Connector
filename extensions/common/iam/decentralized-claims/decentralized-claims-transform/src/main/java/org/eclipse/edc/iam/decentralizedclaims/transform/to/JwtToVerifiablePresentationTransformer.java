@@ -146,20 +146,20 @@ public class JwtToVerifiablePresentationTransformer extends AbstractJwtTransform
 
     private VerifiableCredential extractEnvelopedCredential(Object credentialObject, @NotNull TransformerContext context) {
         if (credentialObject instanceof Map<?, ?> credential) {
-            var type = credential.get(TYPE_PROPERTY).toString();
-            var id = credential.get(VERIFIABLE_CREDENTIAL_PROPERTY_ID).toString();
+            var type = credential.get(TYPE_PROPERTY);
+            var id = credential.get(VERIFIABLE_CREDENTIAL_PROPERTY_ID);
 
             if (!"EnvelopedVerifiableCredential".equals(type)) {
                 context.reportProblem(String.format("'type' must be an EnvelopedVerifiableCredential, but was '%s'", type));
                 return null;
             }
 
-            if (!id.startsWith(DATA_URL_VC_JWT)) {
+            if (!(id instanceof String encodedCredential) || !encodedCredential.startsWith(DATA_URL_VC_JWT)) {
                 context.reportProblem("EnvelopedVerifiableCredential objects must have their VC token encoded in the 'id' property: \"id\":\"data:application/vc+jwt,<VCTOKEN>\"");
                 return null;
             }
 
-            var vcToken = id.substring(DATA_URL_VC_JWT.length());
+            var vcToken = encodedCredential.substring(DATA_URL_VC_JWT.length());
             return extractCredentials(vcToken, context);
 
         }
@@ -172,6 +172,10 @@ public class JwtToVerifiablePresentationTransformer extends AbstractJwtTransform
     private VerifiableCredential extractCredentials(Object credential, TransformerContext context) {
         if (credential instanceof String) { // VC is JWT
             return context.transform(credential.toString(), VerifiableCredential.class);
+        }
+        if (!(credential instanceof Map)) {
+            context.reportProblem("Embedded VC is neither a JWT nor a JSON object");
+            return null;
         }
         // VC is LDP
         var input = typeManager.getMapper(typeContext).convertValue(credential, JsonObject.class);

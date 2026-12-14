@@ -322,6 +322,28 @@ class DefaultCredentialServiceClientTest {
             assertThat(res.getFailureDetail()).contains("connection refused");
         }
 
+        @ParameterizedTest(name = "CS returns the invalid body {0}")
+        @ValueSource(strings = {"not json", "[]", "{\"presentation\": "})
+        void requestPresentation_csReturnsInvalidBody(String body) throws IOException {
+            when(httpClientMock.execute(any())).thenReturn(response(200, body));
+
+            var res = client.requestPresentation(CS_URL, "foo", List.of());
+
+            assertThat(res.failed()).isTrue();
+            assertThat(res.isRetryable()).isFalse();
+            assertThat(res.getFailureDetail()).contains("not a valid presentation response");
+        }
+
+        @Test
+        void requestPresentation_csReturnsNullPresentation() throws IOException {
+            when(httpClientMock.execute(any())).thenReturn(response(200, "{\"presentation\":[null]}"));
+
+            var res = client.requestPresentation(CS_URL, "foo", List.of());
+
+            assertThat(res.failed()).isTrue();
+            assertThat(res.getFailureDetail()).contains("null presentation");
+        }
+
         @DisplayName("CS returns an empty array, because no VC was found")
         @Test
         void requestPresentation_emptyArray() throws IOException {
