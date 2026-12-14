@@ -30,10 +30,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.lang.String.format;
 import static java.util.concurrent.CompletableFuture.completedFuture;
+import static java.util.concurrent.CompletableFuture.failedFuture;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.eclipse.edc.catalog.crawler.cache.query.CatalogCrawlLimits.TIMEOUT_SETTING;
 import static org.eclipse.edc.federatedcatalog.util.FederatedCatalogUtil.copy;
 
 /**
@@ -44,6 +49,9 @@ import static org.eclipse.edc.federatedcatalog.util.FederatedCatalogUtil.copy;
  * The crawl of a node covers the catalogs of the node's participant, the counter-party of all its requests, as registered
  * in the target node directory. The sub-catalogs that declare another participant are not fetched: that participant can
  * be crawled as a node of its own.
+ * <p>
+ * A crawl that takes longer than {@link CatalogCrawlLimits#timeoutSeconds()} fails with a
+ * {@link CatalogCrawlTimeoutException}, and no further catalog or page is requested for it.
  * <p>
  * Nothing blocks while waiting for a response: the responses are processed on the threads of the HTTP client, which
  * would otherwise keep them, e.g. while a sub-catalog is fetched from the same host.
@@ -74,7 +82,14 @@ public class DspCatalogFetcher {
     public CompletableFuture<Catalog> fetch(String participantContextId, String nodeId, String nodeUrl, String protocol) {
         var crawl = new Crawl(nodeId, nodeUrl);
         return fetch(participantContextId, nodeId, nodeUrl, protocol, List.of(nodeUrl), crawl)
-                .whenComplete((catalog, throwable) -> crawl.logSkipped());
+                .orTimeout(limits.timeoutSeconds(), SECONDS)
+                .whenComplete((catalog, throwable) -> {
+                    crawl.stopped = true;
+                    crawl.logSkipped();
+                })
+                .exceptionallyCompose(throwable -> failedFuture(isTimeout(throwable)
+                        ? new CatalogCrawlTimeoutException(format("The crawl of %s did not complete within %s seconds (%s)", nodeUrl, limits.timeoutSeconds(), TIMEOUT_SETTING))
+                        : throwable));
     }
 
     private CompletableFuture<Catalog> fetch(String participantContextId, String nodeId, String nodeUrl, String protocol, List<String> path, Crawl crawl) {
@@ -84,7 +99,7 @@ public class DspCatalogFetcher {
                 .counterPartyId(nodeId)
                 .build();
 
-        return fetcher.fetch(participantContextId, catalogRequest, INITIAL_OFFSET, BATCH_SIZE)
+        return fetcher.fetch(participantContextId, catalogRequest, INITIAL_OFFSET, BATCH_SIZE, () -> crawl.stopped)
                 .thenCompose(catalog -> expandCatalog(participantContextId, catalog, protocol, path, crawl));
     }
 
@@ -135,7 +150,7 @@ public class DspCatalogFetcher {
                 .findFirst()
                 .orElse(null);
 
-        if (url == null) {
+        if (url == null || crawl.stopped) {
             return completedFuture(Optional.empty());
         }
 
@@ -165,6 +180,10 @@ public class DspCatalogFetcher {
                 .thenApply(Optional::of);
     }
 
+    private static boolean isTimeout(Throwable throwable) {
+        return throwable instanceof TimeoutException || throwable instanceof CompletionException && throwable.getCause() instanceof TimeoutException;
+    }
+
     /**
      * The state of the crawl of a node.
      */
@@ -176,6 +195,7 @@ public class DspCatalogFetcher {
         private final AtomicInteger tooMany = new AtomicInteger();
         private final AtomicInteger otherParticipants = new AtomicInteger();
         private volatile String nodeCatalogParticipantId;
+        private volatile boolean stopped;
 
         Crawl(String nodeId, String nodeUrl) {
             this.nodeId = nodeId;

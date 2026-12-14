@@ -67,7 +67,7 @@ class DspCatalogFetcherTest {
     private final TypeTransformerRegistry typeTransformerRegistry = new TypeTransformerRegistryImpl(mock());
     private final ObjectMapper objectMapper = JsonMapperFactory.defaultJsonMapper();
     private final Monitor monitor = mock();
-    private final DspCatalogFetcher fetcher = fetcher(new CatalogCrawlLimits(2, 100, 1000));
+    private final DspCatalogFetcher fetcher = fetcher(new CatalogCrawlLimits(2, 100, 1000, 600));
 
     @BeforeEach
     void setup() {
@@ -159,7 +159,7 @@ class DspCatalogFetcherTest {
         serve(Map.of(NODE_URL, catalogAt("root-catalog", NODE_URL, level1),
                 "https://example.com/level-1", level1, "https://example.com/level-2", level2), Runnable::run);
 
-        var result = fetcher(new CatalogCrawlLimits(1, 100, 1000)).fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1);
+        var result = fetcher(new CatalogCrawlLimits(1, 100, 1000, 600)).fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1);
 
         assertThat(result).succeedsWithin(Duration.ofSeconds(5)).satisfies(catalog -> {
             assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("level-1");
@@ -175,7 +175,7 @@ class DspCatalogFetcherTest {
         serve(Map.of(NODE_URL, catalogAt("root-catalog", NODE_URL, subCatalogs.toArray(Catalog[]::new)),
                 "https://example.com/a", subCatalogs.get(0), "https://example.com/b", subCatalogs.get(1), "https://example.com/c", subCatalogs.get(2)), Runnable::run);
 
-        var result = fetcher(new CatalogCrawlLimits(2, 2, 1000)).fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1);
+        var result = fetcher(new CatalogCrawlLimits(2, 2, 1000, 600)).fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1);
 
         assertThat(result).succeedsWithin(Duration.ofSeconds(5))
                 .satisfies(catalog -> assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("a"));
@@ -265,6 +265,33 @@ class DspCatalogFetcherTest {
         assertThat(requests.getAllValues()).extracting(CatalogRequestMessage::getCounterPartyAddress)
                 .containsExactly(NODE_URL, "https://example.com/level-1", "https://example.com/level-2");
         assertThat(requests.getAllValues()).extracting(CatalogRequestMessage::getCounterPartyId).containsOnly(NODE_ID);
+    }
+
+    @Test
+    void fetch_shouldFail_whenTheCrawlTakesLongerThanTheTimeout() {
+        when(messageDispatcher.dispatch(any(), any(), any(CatalogRequestMessage.class))).thenReturn(new CompletableFuture<>());
+
+        var result = fetcher(new CatalogCrawlLimits(2, 100, 1000, 1)).fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1);
+
+        assertThat(result).failsWithin(Duration.ofSeconds(5)).withThrowableThat()
+                .havingRootCause().isInstanceOf(CatalogCrawlTimeoutException.class)
+                .withMessageContaining("did not complete within 1 seconds");
+    }
+
+    @Test
+    void fetch_shouldNotRequestFurtherCatalogs_afterTheTimeout() {
+        var subCatalog = catalogAt("sub-catalog", "https://example.com/sub");
+        var nodeCatalogResponse = new CompletableFuture<StatusResult<ProtocolResponse>>();
+        when(messageDispatcher.dispatch(eq(PARTICIPANT_CONTEXT_ID), eq(ProtocolResponse.class), any(CatalogRequestMessage.class)))
+                .thenReturn(nodeCatalogResponse)
+                .thenReturn(completedFuture(toBytes(subCatalog)));
+
+        var result = fetcher(new CatalogCrawlLimits(2, 100, 1000, 1)).fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1);
+
+        assertThat(result).failsWithin(Duration.ofSeconds(5));
+        // the node's catalog, with its sub-catalog, is answered after the timeout
+        nodeCatalogResponse.complete(toBytes(catalogAt("root-catalog", NODE_URL, subCatalog)));
+        verify(messageDispatcher, times(1)).dispatch(any(), any(), any(CatalogRequestMessage.class));
     }
 
     private DspCatalogFetcher fetcher(CatalogCrawlLimits limits) {

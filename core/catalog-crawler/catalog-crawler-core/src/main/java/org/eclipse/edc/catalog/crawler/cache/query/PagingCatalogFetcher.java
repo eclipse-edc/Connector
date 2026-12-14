@@ -33,6 +33,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 import static java.lang.String.format;
@@ -94,14 +95,26 @@ public class PagingCatalogFetcher {
      * @return the catalog, with the datasets of all the pages.
      */
     public @NotNull CompletableFuture<Catalog> fetch(String participantContextId, CatalogRequestMessage catalogRequest, int from, int batchSize) {
+        return fetch(participantContextId, catalogRequest, from, batchSize, () -> false);
+    }
+
+    /**
+     * Gets the datasets of the catalog as {@link #fetch(String, CatalogRequestMessage, int, int)}, until the crawl is
+     * stopped: the next pages are not requested once it is.
+     *
+     * @param stopped whether the crawl is stopped, e.g. because it took too long.
+     */
+    public @NotNull CompletableFuture<Catalog> fetch(String participantContextId, CatalogRequestMessage catalogRequest, int from, int batchSize,
+                                                     BooleanSupplier stopped) {
         if (participantContextId == null) {
             return failedFuture(new EdcException("No participant context id provided to dispatch the catalog request"));
         }
 
-        return fetch(participantContextId, catalogRequest, new Page(1, from, null, true), batchSize);
+        return fetch(participantContextId, catalogRequest, new Page(1, from, null, true), batchSize, stopped);
     }
 
-    private CompletableFuture<Catalog> fetch(String participantContextId, CatalogRequestMessage catalogRequest, Page page, int batchSize) {
+    private CompletableFuture<Catalog> fetch(String participantContextId, CatalogRequestMessage catalogRequest, Page page, int batchSize,
+                                             BooleanSupplier stopped) {
         var request = request(catalogRequest, page, batchSize);
 
         return messageDispatcher.dispatch(participantContextId, ProtocolResponse.class, request)
@@ -109,17 +122,17 @@ public class PagingCatalogFetcher {
                     if (result.failed() && page.linkQuery() != null && result.fatalError()) {
                         monitor.warning(format("The catalog request that follows the next link of %s was rejected, fetching the next pages by offset from %s: %s",
                                 catalogRequest.getCounterPartyAddress(), page.offset(), result.getFailureDetail()));
-                        return fetch(participantContextId, catalogRequest, new Page(page.number(), page.offset(), null, false), batchSize);
+                        return fetch(participantContextId, catalogRequest, new Page(page.number(), page.offset(), null, false), batchSize, stopped);
                     }
                     return readCatalogFrom(result)
                             .thenApply(catalog -> copy(catalog).build())
                             .thenCompose(catalog -> fetchNextPages(participantContextId, catalogRequest, page, batchSize, catalog,
-                                    nextLinkQuery(catalogRequest, result.getContent())));
+                                    nextLinkQuery(catalogRequest, result.getContent()), stopped));
                 });
     }
 
     private CompletableFuture<Catalog> fetchNextPages(String participantContextId, CatalogRequestMessage catalogRequest, Page page, int batchSize,
-                                                      Catalog catalog, @Nullable String nextLinkQuery) {
+                                                      Catalog catalog, @Nullable String nextLinkQuery, BooleanSupplier stopped) {
         var datasets = catalog.getDatasets().size();
         var nextOffset = page.offset() + datasets;
         Page next = null;
@@ -136,7 +149,7 @@ public class PagingCatalogFetcher {
             next = new Page(page.number() + 1, nextOffset, null, page.followLinks());
         }
 
-        if (next == null) {
+        if (next == null || stopped.getAsBoolean()) {
             return completedFuture(catalog);
         }
         if (next.number() > maxPages) {
@@ -146,7 +159,7 @@ public class PagingCatalogFetcher {
         }
         monitor.debug(format("Fetching the next catalog page of %s from %s%s", catalogRequest.getCounterPartyAddress(), next.offset(),
                 next.linkQuery() == null ? "" : " through the next link"));
-        return fetch(participantContextId, catalogRequest, next, batchSize)
+        return fetch(participantContextId, catalogRequest, next, batchSize, stopped)
                 .thenApply(nextPages -> merge(catalog, nextPages));
     }
 

@@ -14,6 +14,7 @@
 
 package org.eclipse.edc.catalog.crawler.logic;
 
+import org.eclipse.edc.catalog.crawler.cache.query.CatalogCrawlTimeoutException;
 import org.eclipse.edc.catalog.crawler.cache.query.DspCatalogFetcher;
 import org.eclipse.edc.catalog.spi.CatalogCrawlerConfiguration;
 import org.eclipse.edc.catalog.spi.FederatedCatalogCache;
@@ -37,6 +38,7 @@ import org.mockito.ArgumentCaptor;
 import java.net.ConnectException;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
@@ -45,9 +47,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -282,6 +286,73 @@ class CatalogCrawlerManagerTest {
     }
 
     @Test
+    void shouldNotCrawlTheNode_whileItsPreviousCrawlIsInProgress() {
+        var manager = createManagerBuilder().configuration(everySecondWithoutRetries()).build();
+        when(nodeDirectoryMock.getAll(PARTICIPANT_CONTEXT_ID)).thenReturn(List.of(createNode()));
+        var crawl = new CompletableFuture<Catalog>();
+        when(catalogFetcher.fetch(any(), any(), any(), any())).thenReturn(crawl);
+
+        manager.start();
+        try {
+            await().untilAsserted(() -> verify(nodeDirectoryMock, atLeast(3)).getAll(PARTICIPANT_CONTEXT_ID));
+            verify(catalogFetcher, times(1)).fetch(any(), any(), any(), any());
+            verify(monitorMock, atLeast(2)).info(contains("is still being crawled"));
+
+            crawl.complete(new Catalog());
+
+            await().untilAsserted(() -> verify(catalogFetcher, atLeast(2)).fetch(any(), any(), any(), any()));
+        } finally {
+            manager.stop();
+        }
+    }
+
+    @Test
+    void shouldCrawlTheNodeAgain_afterItsCrawlFailed() {
+        var manager = createManagerBuilder().configuration(everySecondWithoutRetries()).build();
+        when(nodeDirectoryMock.getAll(PARTICIPANT_CONTEXT_ID)).thenReturn(List.of(createNode()));
+        when(catalogFetcher.fetch(any(), any(), any(), any())).thenReturn(failedFuture(new EdcException("unexpected exception")));
+
+        manager.start();
+        try {
+            await().untilAsserted(() -> verify(catalogFetcher, atLeast(2)).fetch(any(), any(), any(), any()));
+        } finally {
+            manager.stop();
+        }
+    }
+
+    @Test
+    void shouldNotRetry_whenTheCrawlTimesOut() {
+        var manager = createManagerBuilder()
+                .configuration(new CatalogCrawlerConfiguration(true, 1, 3600, 0, 2, 0))
+                .build();
+        when(nodeDirectoryMock.getAll(PARTICIPANT_CONTEXT_ID)).thenReturn(List.of(createNode()));
+        when(catalogFetcher.fetch(any(), any(), any(), any())).thenReturn(failedFuture(new CatalogCrawlTimeoutException("timed out")));
+
+        manager.start();
+
+        var captor = ArgumentCaptor.forClass(TargetNodeCrawled.class);
+        await().untilAsserted(() -> verify(eventRouter).publish(captor.capture()));
+        assertThat(captor.getValue().isSuccess()).isFalse();
+        assertThat(captor.getValue().getErrorMessage()).isEqualTo("timed out");
+        verify(catalogFetcher, times(1)).fetch(any(), any(), any(), any());
+        verify(monitorMock).warning("timed out");
+    }
+
+    @Test
+    void shouldPublishEvent_whenTheCrawlFailsToStart() {
+        var manager = createManagerBuilder().configuration(noRetries()).build();
+        when(nodeDirectoryMock.getAll(PARTICIPANT_CONTEXT_ID)).thenReturn(List.of(createNode()));
+        when(catalogFetcher.fetch(any(), any(), any(), any())).thenThrow(new EdcException("cannot start"));
+
+        manager.start();
+
+        var captor = ArgumentCaptor.forClass(TargetNodeCrawled.class);
+        await().untilAsserted(() -> verify(eventRouter).publish(captor.capture()));
+        assertThat(captor.getValue().isSuccess()).isFalse();
+        assertThat(captor.getValue().getErrorMessage()).isEqualTo("cannot start");
+    }
+
+    @Test
     void executePlan_withCustomFiltering() {
         when(nodeDirectoryMock.getAll(PARTICIPANT_CONTEXT_ID)).thenReturn(List.of(createNode(), createNode(), createNode()));
         var filter = mock(TargetNodeFilter.class);
@@ -327,6 +398,13 @@ class CatalogCrawlerManagerTest {
 
     private CatalogCrawlerConfiguration enabledCrawler() {
         return new CatalogCrawlerConfiguration(true, 5, 20, 0, 5, 5);
+    }
+
+    /**
+     * A crawl every second, a failed crawl is never retried.
+     */
+    private CatalogCrawlerConfiguration everySecondWithoutRetries() {
+        return new CatalogCrawlerConfiguration(true, 1, 1, 0, 0, 0);
     }
 
     /**
