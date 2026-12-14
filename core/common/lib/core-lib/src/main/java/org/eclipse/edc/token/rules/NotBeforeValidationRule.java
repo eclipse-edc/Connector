@@ -33,6 +33,13 @@ public class NotBeforeValidationRule implements TokenValidationRule {
     private final int notBeforeLeeway;
     private final boolean allowNull;
 
+    /**
+     * Creates the rule.
+     *
+     * @param clock           the clock.
+     * @param notBeforeLeeway the leeway on the "not before" claim, in seconds.
+     * @param allowNull       whether a token without the "not before" claim is valid.
+     */
     public NotBeforeValidationRule(Clock clock, int notBeforeLeeway, boolean allowNull) {
         this.clock = clock;
         this.notBeforeLeeway = notBeforeLeeway;
