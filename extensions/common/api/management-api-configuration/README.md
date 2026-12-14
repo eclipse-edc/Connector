@@ -3,7 +3,7 @@
 This module provides central configuration for all Management APIs, i.e. the `ManagementApiConfiguration`, which
 currently only contains the context alias, which all the Management API controllers should be registered under.
 
-Further, this module registers an `AuthenticationRequestFilter` and an `EdcApiExceptionMapper` in the same context.
+Further, this module registers the JSON-LD and JSON providers of the Management API in the same context.
 
 ## Configurations
 
@@ -19,11 +19,12 @@ web.http.path=/api
 Please note that since a specific context is registered (here: `management`), then the default one **must** be registered
 explicitly!
 
-_Caution: failing to provide a `web.http.management.port` and `web.http.management.path` configuration will cause
-the `AuthenticationRequestFilter` and `EdcApiExceptionMapper` to be registered in the _default_ context causing it to
-fire for EVERY request on that context including IDS communication._
+`web.http.management.port` and `web.http.management.path` default to `8181` and `/api/management`. The port is the
+same as the default of `web.http.port`, so one of them has to be changed.
 
 ## Authentication
 
-If you want to secure the Management API, you need to provide a module which implements the `AuthenticationService`
-interface (e.g. `:extensions:common:auth:auth-tokenbased` or `:extensions:common:auth:auth-basic`).
+This module doesn't authenticate the Management API. To secure it, configure an authentication for the `management`
+context with `web.http.management.auth.type` and an authentication module, e.g. `:extensions:common:auth:auth-tokenbased`
+or `:extensions:common:auth:auth-delegated` (see the
+[auth-configuration README](../../auth/auth-configuration/README.md)).
