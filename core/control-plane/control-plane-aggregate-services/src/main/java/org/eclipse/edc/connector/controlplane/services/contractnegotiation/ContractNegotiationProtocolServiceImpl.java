@@ -121,8 +121,10 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
                         return offeredAction(message, negotiation);
                     }
 
-                    // the ownership is checked before leasing, so that a negotiation of another participant context is never leased
+                    // the ownership and the counter-party are checked before leasing, so that a negotiation is only
+                    // leased for its counter-party
                     return getNegotiation(participantContext, message.getProcessId())
+                            .compose(owned -> validateCounterParty(agent, owned))
                             .compose(owned -> onMessageDo(participantContext, message, agent,
                                     negotiation -> offeredAction(message, negotiation)));
                 }));
@@ -211,19 +213,31 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
             return requestedAction(message, negotiation, contractOffer, agent);
         }
 
-        // the ownership is checked before leasing, so that a negotiation of another participant context is never leased
+        // the ownership and the counter-party are checked before leasing, so that a negotiation is only leased for its
+        // counter-party
         return getNegotiation(participantContext, message.getProcessId())
+                .compose(owned -> validateCounterParty(agent, owned))
                 .compose(owned -> onMessageDo(participantContext, message, agent,
                         negotiation -> requestedAction(message, negotiation, contractOffer, agent)));
     }
 
     /**
      * Verifies the token of a message about an existing negotiation against the policy of its last offer, read in a
-     * short transaction. See {@link #verifyRequest}.
+     * short transaction, and that the caller is the counter-party of the negotiation, before the negotiation is
+     * leased. See {@link #verifyRequest}.
      */
     private ServiceResult<ParticipantAgent> verifyMessageOnNegotiation(ParticipantContext participantContext, ContractRemoteMessage message, TokenRepresentation tokenRepresentation) {
         return transactionContext.execute(() -> getNegotiation(participantContext, message.getProcessId()))
-                .compose(negotiation -> verifyRequest(participantContext, tokenRepresentation, negotiation.getLastContractOffer().getPolicy(), message));
+                .compose(negotiation -> verifyRequest(participantContext, tokenRepresentation, negotiation.getLastContractOffer().getPolicy(), message)
+                        .compose(agent -> validateCounterParty(agent, negotiation).map(validated -> agent)));
+    }
+
+    private ServiceResult<ContractNegotiation> validateCounterParty(ParticipantAgent agent, ContractNegotiation negotiation) {
+        var result = validationService.validateRequest(agent, negotiation);
+        if (result.failed()) {
+            return ServiceResult.badRequest("Invalid client credentials: " + result.getFailureDetail());
+        }
+        return ServiceResult.success(negotiation);
     }
 
     @NotNull
@@ -238,12 +252,6 @@ public class ContractNegotiationProtocolServiceImpl implements ContractNegotiati
         if (!negotiation.getParticipantContextId().equals(participantContext.getId())) {
             store.breakLease(negotiation);
             return ServiceResult.notFound("No negotiation with id %s found".formatted(negotiation.getId()));
-        }
-
-        var result = validationService.validateRequest(agent, negotiation);
-        if (result.failed()) {
-            store.breakLease(negotiation);
-            return ServiceResult.badRequest("Invalid client credentials: " + result.getFailureDetail());
         }
 
         if (negotiation.shouldIgnoreIncomingMessage(message.getId())) {
