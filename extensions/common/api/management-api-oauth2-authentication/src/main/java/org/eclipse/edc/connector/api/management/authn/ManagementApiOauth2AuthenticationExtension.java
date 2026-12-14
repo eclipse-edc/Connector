@@ -72,7 +72,7 @@ public class ManagementApiOauth2AuthenticationExtension implements ServiceExtens
     public void initialize(ServiceExtensionContext context) {
         var alias = ApiContext.MANAGEMENT;
         webService.registerResource(alias, new ServicePrincipalAuthenticationFilter(participantContextService));
-        webService.registerResource(alias, new JwtValidatorFilter(tokenValidationService, JwksPublicKeyResolver.create(keyParserRegistry, oauthConfiguration.jwksUrl(), monitor, oauthConfiguration.cacheValidityInMillis), getRules()));
+        webService.registerResource(alias, new JwtValidatorFilter(tokenValidationService, JwksPublicKeyResolver.create(keyParserRegistry, oauthConfiguration.jwksUrl(), monitor, oauthConfiguration.cacheValidityInMillis), getRules(), monitor));
     }
 
     List<TokenValidationRule> getRules() {
