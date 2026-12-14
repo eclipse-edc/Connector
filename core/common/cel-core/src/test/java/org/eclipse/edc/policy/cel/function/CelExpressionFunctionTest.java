@@ -17,11 +17,16 @@ package org.eclipse.edc.policy.cel.function;
 import org.eclipse.edc.participant.spi.ParticipantAgentPolicyContext;
 import org.eclipse.edc.policy.cel.engine.CelExpressionEngine;
 import org.eclipse.edc.policy.cel.function.context.CelContextMapper;
+import org.eclipse.edc.policy.model.Duty;
 import org.eclipse.edc.policy.model.Operator;
 import org.eclipse.edc.policy.model.Permission;
+import org.eclipse.edc.policy.model.Prohibition;
+import org.eclipse.edc.policy.model.Rule;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Map;
 
@@ -76,6 +81,49 @@ public class CelExpressionFunctionTest {
         verify(policyContext).reportProblem(any());
     }
 
+    @ParameterizedTest
+    @ValueSource(classes = {Permission.class, Duty.class})
+    void evaluate_shouldNotBeSatisfied_whenEvaluationFailsForPermissionOrDuty(Class<? extends Rule> ruleType) {
+        when(contextSupplier.mapContext(any())).thenReturn(Result.success(Map.of()));
+        when(engine.evaluateExpression(any(), any(), any(), any())).thenReturn(ServiceResult.badRequest("Failed"));
+
+        var result = anyRuleFunction().evaluate("arg1", Operator.EQ, "arg2", rule(ruleType), policyContext);
+
+        assertThat(result).isFalse();
+        verify(policyContext).reportProblem(any());
+    }
+
+    @Test
+    void evaluate_shouldBeSatisfied_whenEvaluationFailsForProhibition() {
+        when(contextSupplier.mapContext(any())).thenReturn(Result.success(Map.of()));
+        when(engine.evaluateExpression(any(), any(), any(), any())).thenReturn(ServiceResult.badRequest("Failed"));
+
+        var result = anyRuleFunction().evaluate("arg1", Operator.EQ, "arg2", Prohibition.Builder.newInstance().build(), policyContext);
+
+        assertThat(result).isTrue();
+        verify(policyContext).reportProblem(any());
+    }
+
+    @Test
+    void evaluate_shouldBeSatisfied_whenContextResolveFailsForProhibition() {
+        when(contextSupplier.mapContext(any())).thenReturn(Result.failure("Failed"));
+
+        var result = anyRuleFunction().evaluate("arg1", Operator.EQ, "arg2", Prohibition.Builder.newInstance().build(), policyContext);
+
+        assertThat(result).isTrue();
+        verify(policyContext).reportProblem(any());
+    }
+
+    @Test
+    void evaluate_shouldReturnTheEvaluationResult_forProhibition() {
+        when(contextSupplier.mapContext(any())).thenReturn(Result.success(Map.of()));
+        when(engine.evaluateExpression(any(), any(), any(), any())).thenReturn(ServiceResult.success(false));
+
+        var result = anyRuleFunction().evaluate("arg1", Operator.EQ, "arg2", Prohibition.Builder.newInstance().build(), policyContext);
+
+        assertThat(result).isFalse();
+    }
+
     @Test
     void canHandle() {
         when(engine.canEvaluate(any())).thenReturn(true);
@@ -84,6 +132,14 @@ public class CelExpressionFunctionTest {
 
         assertThat(result).isTrue();
 
+    }
+
+    private CelExpressionFunction<ParticipantAgentPolicyContext, Rule> anyRuleFunction() {
+        return new CelExpressionFunction<>(engine, contextSupplier);
+    }
+
+    private Rule rule(Class<? extends Rule> ruleType) {
+        return ruleType == Duty.class ? Duty.Builder.newInstance().build() : Permission.Builder.newInstance().build();
     }
 
     @Test
