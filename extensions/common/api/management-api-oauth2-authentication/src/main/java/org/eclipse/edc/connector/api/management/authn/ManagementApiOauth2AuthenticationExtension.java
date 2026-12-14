@@ -27,6 +27,7 @@ import org.eclipse.edc.runtime.metamodel.annotation.Settings;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
+import org.eclipse.edc.token.rules.AudienceValidationRule;
 import org.eclipse.edc.token.rules.ExpirationIssuedAtValidationRule;
 import org.eclipse.edc.token.rules.IssuerEqualsValidationRule;
 import org.eclipse.edc.token.rules.NotBeforeValidationRule;
@@ -36,6 +37,7 @@ import org.eclipse.edc.web.spi.WebService;
 import org.eclipse.edc.web.spi.configuration.ApiContext;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.eclipse.edc.connector.api.management.authn.ManagementApiOauth2AuthenticationExtension.NAME;
@@ -44,6 +46,7 @@ import static org.eclipse.edc.connector.api.management.authn.ManagementApiOauth2
 public class ManagementApiOauth2AuthenticationExtension implements ServiceExtension {
 
     public static final String NAME = "Management API OAuth2 Authentication Extension";
+    public static final String AUDIENCE_SETTING = "edc.iam.oauth2.audience";
     private static final long FIVE_MINUTES = 1000 * 60 * 5;
     @Inject
     private WebService webService;
@@ -72,18 +75,25 @@ public class ManagementApiOauth2AuthenticationExtension implements ServiceExtens
         webService.registerResource(alias, new JwtValidatorFilter(tokenValidationService, JwksPublicKeyResolver.create(keyParserRegistry, oauthConfiguration.jwksUrl(), monitor, oauthConfiguration.cacheValidityInMillis), getRules()));
     }
 
-    private List<TokenValidationRule> getRules() {
-        return List.of(
-                new IssuerEqualsValidationRule(oauthConfiguration.expectedIssuer),
-                new NotBeforeValidationRule(clock, 0, true),
-                new ExpirationIssuedAtValidationRule(clock, 0, false)
-        );
+    List<TokenValidationRule> getRules() {
+        var rules = new ArrayList<TokenValidationRule>();
+        rules.add(new IssuerEqualsValidationRule(oauthConfiguration.expectedIssuer));
+        if (oauthConfiguration.expectedAudience != null) {
+            rules.add(new AudienceValidationRule(oauthConfiguration.expectedAudience));
+        } else {
+            monitor.warning("Config value '%s' not set. Management API tokens will not be validated against the audience claim.".formatted(AUDIENCE_SETTING));
+        }
+        rules.add(new NotBeforeValidationRule(clock, 0, true));
+        rules.add(new ExpirationIssuedAtValidationRule(clock, 0, false));
+        return rules;
     }
 
     @Settings
     record OauthConfiguration(
             @Setting(key = "edc.iam.oauth2.issuer", description = "Issuer of the OAuth2 server", required = false)
             String expectedIssuer,
+            @Setting(key = AUDIENCE_SETTING, description = "Audience the 'aud' claim of the tokens must contain. If not set, the audience is not checked", required = false)
+            String expectedAudience,
             @Setting(key = "edc.iam.oauth2.jwks.url", description = "Absolute URL where the JWKS of the OAuth2 server is hosted")
             String jwksUrl,
             @Setting(key = "edc.iam.oauth2.jwks.cache.validity", description = "Time (in ms) that cached JWKS are cached", defaultValue = "" + FIVE_MINUTES)
