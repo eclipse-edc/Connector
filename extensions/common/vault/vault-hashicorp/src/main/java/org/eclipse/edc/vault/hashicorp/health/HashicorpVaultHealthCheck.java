@@ -25,7 +25,7 @@ import org.eclipse.edc.vault.hashicorp.client.HashicorpVaultHealthService;
 
 /**
  * Implements the healthcheck of the Hashicorp Vault. The health check is performed by calling
- * the healthcheck API of the vault.
+ * the healthcheck API of the vault. A failed health check reports a generic message, the reason is logged at debug level.
  */
 public class HashicorpVaultHealthCheck implements ReadinessProvider, LivenessProvider, StartupStatusProvider {
     private final HashicorpVaultHealthService healthService;
@@ -46,7 +46,8 @@ public class HashicorpVaultHealthCheck implements ReadinessProvider, LivenessPro
                         return statusBuilder.success().build();
                     } else {
                         monitor.debug("Vault health check failed with reason(s): " + result.getFailureDetail());
-                        return statusBuilder.failure(result.getFailureMessages()).build();
+                        // the health status can be served without authentication: the reason is only logged
+                        return statusBuilder.failure("Vault is not available").build();
                     }
                 }).forComponent(HashicorpVaultHealthExtension.NAME);
     }

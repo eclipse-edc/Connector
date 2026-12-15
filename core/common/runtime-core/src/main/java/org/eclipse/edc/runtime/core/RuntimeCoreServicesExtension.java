@@ -144,7 +144,7 @@ public class RuntimeCoreServicesExtension implements ServiceExtension {
 
     @Provider
     public HealthCheckService healthCheckService(ServiceExtensionContext context) {
-        var healthCheckService = new HealthCheckServiceImpl();
+        var healthCheckService = new HealthCheckServiceImpl(context.getMonitor());
         healthCheckService.addStartupStatusProvider(() -> HealthCheckResult.Builder.newInstance()
                 .component("BaseRuntime")
                 .success(context.isReady(), "Runtime is not ready yet")
