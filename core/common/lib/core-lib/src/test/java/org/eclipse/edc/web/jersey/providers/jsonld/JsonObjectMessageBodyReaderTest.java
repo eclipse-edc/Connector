@@ -28,6 +28,8 @@ import org.eclipse.edc.web.spi.exception.ValidationFailureException;
 import org.eclipse.edc.web.spi.validation.SchemaType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.ByteArrayInputStream;
@@ -80,6 +82,18 @@ class JsonObjectMessageBodyReaderTest {
 
         assertThat(result).isNull();
         verifyNoInteractions(jsonLd, validatorRegistry);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "{\"a\":", "not json", "[1,2]", "\"a string\"", "42" })
+    void readFrom_shouldThrowInvalidRequest_whenBodyIsNotJsonObject(String body) {
+        var stream = toStream(body);
+
+        assertThatThrownBy(() ->
+                reader.readFrom(JsonObject.class, JsonObject.class, schemaTypeAnnotation(), MediaType.APPLICATION_JSON_TYPE, null, stream))
+                .isInstanceOf(InvalidRequestException.class);
+
+        verifyNoInteractions(validatorRegistry, jsonLd);
     }
 
     @Test

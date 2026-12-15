@@ -27,6 +27,7 @@ import org.eclipse.edc.validator.spi.JsonObjectValidatorRegistry;
 import org.eclipse.edc.web.spi.exception.InvalidRequestException;
 import org.eclipse.edc.web.spi.exception.ValidationFailureException;
 import org.eclipse.edc.web.spi.validation.SchemaType;
+import tools.jackson.core.JacksonException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -65,7 +66,7 @@ public class JsonObjectMessageBodyReader implements MessageBodyReader<JsonObject
             return null;
         }
 
-        var jsonObject = typeManager.getMapper(typeContext).readValue(bytes, JsonObject.class);
+        var jsonObject = deserialize(bytes);
 
         var schemaType = Arrays.stream(annotations)
                 .filter(a -> a.annotationType().equals(SchemaType.class))
@@ -87,5 +88,20 @@ public class JsonObjectMessageBodyReader implements MessageBodyReader<JsonObject
 
         return jsonLd.expand(jsonObject)
                 .orElseThrow(f -> new InvalidRequestException("Failed to expand JsonObject: " + f.getFailureDetail()));
+    }
+
+    private JsonObject deserialize(byte[] bytes) {
+        JsonObject jsonObject;
+        try {
+            jsonObject = typeManager.getMapper(typeContext).readValue(bytes, JsonObject.class);
+        } catch (JacksonException e) {
+            throw new InvalidRequestException("Failed to deserialize request body: " + e.getMessage());
+        }
+
+        if (jsonObject == null) {
+            throw new InvalidRequestException("Request body must not be null");
+        }
+
+        return jsonObject;
     }
 }
