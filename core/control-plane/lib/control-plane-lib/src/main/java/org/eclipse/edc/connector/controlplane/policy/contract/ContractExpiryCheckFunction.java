@@ -25,7 +25,9 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalUnit;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import static java.lang.String.format;
@@ -65,6 +67,7 @@ public class ContractExpiryCheckFunction<C extends AgreementPolicyContext> imple
 
     public static final String CONTRACT_EXPIRY_EVALUATION_KEY = EDC_NAMESPACE + "inForceDate";
 
+    private static final Set<Operator> SUPPORTED_OPERATORS = EnumSet.of(Operator.EQ, Operator.NEQ, Operator.GT, Operator.GEQ, Operator.LT, Operator.LEQ);
     private static final String EXPRESSION_REGEX = "(contract[A,a]greement)\\+(-?[0-9]+)(s|m|h|d)";
     private static final int REGEX_GROUP_NUMERIC = 2;
     private static final int REGEX_GROUP_UNIT = 3;
@@ -78,6 +81,11 @@ public class ContractExpiryCheckFunction<C extends AgreementPolicyContext> imple
 
         if (!(rightValue instanceof String rightValueStr)) {
             context.reportProblem("Right-value expected to be String but was " + rightValue.getClass());
+            return false;
+        }
+
+        if (!SUPPORTED_OPERATORS.contains(operator)) {
+            context.reportProblem("Unsupported operator %s, expected one of %s".formatted(operator, SUPPORTED_OPERATORS));
             return false;
         }
 
@@ -105,7 +113,13 @@ public class ContractExpiryCheckFunction<C extends AgreementPolicyContext> imple
     private Duration asDuration(String rightValueStr) {
         var matcher = Pattern.compile(EXPRESSION_REGEX).matcher(rightValueStr);
         if (matcher.matches()) {
-            var number = Integer.parseInt(matcher.group(REGEX_GROUP_NUMERIC));
+            int number;
+            try {
+                number = Integer.parseInt(matcher.group(REGEX_GROUP_NUMERIC));
+            } catch (NumberFormatException e) {
+                // a number out of the int range is reported as an unsupported right-value
+                return null;
+            }
             var unit = matcher.group(REGEX_GROUP_UNIT);
             return Duration.of(number, asChrono(unit));
         } else {

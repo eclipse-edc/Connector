@@ -37,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.policy.model.Operator.EQ;
 import static org.eclipse.edc.policy.model.Operator.GEQ;
 import static org.eclipse.edc.policy.model.Operator.GT;
+import static org.eclipse.edc.policy.model.Operator.IN;
 import static org.eclipse.edc.policy.model.Operator.LEQ;
 import static org.eclipse.edc.policy.model.Operator.LT;
 import static org.eclipse.edc.policy.model.Operator.NEQ;
@@ -74,6 +75,28 @@ class ContractExpiryCheckFunctionTest {
         var permission = Permission.Builder.newInstance().build();
 
         var result = function.evaluate(EQ, "unparsable", permission, context);
+
+        assertThat(result).isFalse();
+        assertThat(context.hasProblems()).isTrue();
+    }
+
+    @Test
+    void shouldFail_whenDurationIsOutOfRange() {
+        var context = new TestAgreementPolicyContext(now(), createAgreement(now()));
+        var permission = Permission.Builder.newInstance().build();
+
+        var result = function.evaluate(LEQ, "contractAgreement+99999999999d", permission, context);
+
+        assertThat(result).isFalse();
+        assertThat(context.hasProblems()).isTrue();
+    }
+
+    @Test
+    void shouldFail_whenOperatorIsNotSupported() {
+        var context = new TestAgreementPolicyContext(now(), createAgreement(now()));
+        var permission = Permission.Builder.newInstance().build();
+
+        var result = function.evaluate(IN, "contractAgreement+1d", permission, context);
 
         assertThat(result).isFalse();
         assertThat(context.hasProblems()).isTrue();
