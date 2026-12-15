@@ -32,6 +32,7 @@ import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.transaction.spi.TransactionContext;
 
 import java.time.Clock;
+import java.time.Duration;
 
 import static org.eclipse.edc.controlplane.StateMachineFeature.FEATURE_KEY;
 import static org.eclipse.edc.controlplane.StateMachineFeature.TASK;
@@ -97,6 +98,7 @@ public class NatsTransferProcessTaskSubscriberExtension implements ServiceExtens
                 .taskService(taskService)
                 .transactionContext(transactionContext)
                 .maxRetries(subscriberConfig.maxRetries)
+                .notFoundRetryDelay(Duration.ofMillis(subscriberConfig.notFoundRetryDelay))
                 .retryBaseDelayMillis(subscriberConfig.retryBaseDelay)
                 .retryLimit(subscriberConfig.retryLimit)
                 .clock(clock)
@@ -157,8 +159,13 @@ public class NatsTransferProcessTaskSubscriberExtension implements ServiceExtens
                     description = "Max number of message deliveries while the referenced task is not yet visible in the store " +
                             "(e.g. published before its transaction committed), after which the message is dropped. It does not cap " +
                             "processor/business retries, which are bounded by edc.transfer.send.retry.limit.",
-                    defaultValue = "3")
+                    defaultValue = "7")
             Integer maxRetries,
+            @Setting(key = "edc.nats.tp.subscriber.notfound.retry.delay.ms",
+                    description = "The delay (ms) before a message whose task is not yet visible in the store is delivered again; " +
+                            "it doubles at every delivery, up to edc.nats.tp.subscriber.max-retries deliveries.",
+                    defaultValue = "100")
+            Long notFoundRetryDelay,
             @Setting(key = "edc.transfer.send.retry.base-delay.ms",
                     description = "The base delay (ms) before a transfer process task that failed with a retryable error is delivered again; it doubles at every delivery." +
                             " Shared with the polling state machine.",

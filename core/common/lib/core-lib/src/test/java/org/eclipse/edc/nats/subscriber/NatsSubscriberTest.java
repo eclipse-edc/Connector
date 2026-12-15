@@ -152,6 +152,20 @@ class NatsSubscriberTest {
     }
 
     @Test
+    void shouldNakWithDelayOfSubclass_whenItChoosesOneForTheFailure() {
+        var message = messageDeliveredTimes(1);
+        when(subscription.fetch(anyInt(), anyLong()))
+                .thenReturn(List.of(message))
+                .thenReturn(List.of());
+        subscriber = subscriber(m -> StatusResult.failure(ResponseStatus.ERROR_RETRY, "retry soon"));
+        subscriber.retryDelay = Duration.ofMillis(5);
+
+        subscriber.startConsuming(subscription);
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(message).nakWithDelay(Duration.ofMillis(5)));
+    }
+
+    @Test
     void shouldCapRetryDelay_whenDeliveredManyTimes() {
         var message = messageDeliveredTimes(1000);
         when(subscription.fetch(anyInt(), anyLong()))
@@ -502,12 +516,19 @@ class NatsSubscriberTest {
 
         private Function<Message, StatusResult<Void>> handler;
         private List<Message> handled;
+        // when set, the delay chosen for every retryable failure
+        private Duration retryDelay;
 
         @Override
         protected StatusResult<Void> handleMessage(Message message) {
             var result = handler.apply(message);
             handled.add(message);
             return result;
+        }
+
+        @Override
+        protected Duration retryDelay(Message message, StatusResult<Void> result) {
+            return retryDelay != null ? retryDelay : super.retryDelay(message, result);
         }
 
         static class Builder extends NatsSubscriber.Builder<TestSubscriber, Builder> {

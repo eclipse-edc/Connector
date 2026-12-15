@@ -247,8 +247,8 @@ public abstract class NatsSubscriber {
                     monitor.severe("Failed to handle Nats message, received a fatal error: " + result.getFailureMessages());
                     message.term();
                 } else {
-                    var delay = retryDelay(message);
-                    monitor.warning("Failed to handle Nats message, retrying in %s: %s".formatted(delay, result.getFailureMessages()));
+                    var delay = retryDelay(message, result);
+                    logRetry(message, result, delay);
                     message.nakWithDelay(delay);
                 }
                 return;
@@ -324,6 +324,34 @@ public abstract class NatsSubscriber {
             // the message is redelivered once its ack wait expires
             monitor.warning("NATS subscriber %s: cannot nak the message: %s".formatted(name, e.getMessage()));
         }
+    }
+
+    /**
+     * The delay before a message whose handling failed with a retryable error is delivered again. By default
+     * {@link #retryDelay(Message)}: subclasses can choose another delay for a specific failure.
+     *
+     * @param message the message.
+     * @param result  the retryable failure returned by {@link #handleMessage(Message)}.
+     * @return the delay.
+     */
+    protected Duration retryDelay(Message message, StatusResult<Void> result) {
+        return retryDelay(message);
+    }
+
+    /**
+     * Logs that a message whose handling failed with a retryable error will be delivered again. By default a warning:
+     * subclasses can log an expected failure at a lower level.
+     *
+     * @param message the message.
+     * @param result  the retryable failure returned by {@link #handleMessage(Message)}.
+     * @param delay   the delay before the message is delivered again.
+     */
+    protected void logRetry(Message message, StatusResult<Void> result, Duration delay) {
+        monitor.warning(retryLogMessage(result, delay));
+    }
+
+    protected String retryLogMessage(StatusResult<Void> result, Duration delay) {
+        return "Failed to handle Nats message, retrying in %s: %s".formatted(delay, result.getFailureMessages());
     }
 
     /**
