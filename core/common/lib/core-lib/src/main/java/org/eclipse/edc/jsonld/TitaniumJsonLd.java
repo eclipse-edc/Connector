@@ -237,11 +237,15 @@ public class TitaniumJsonLd implements JsonLd {
      * Resolves the contexts referenced by JSON-LD documents from the cached documents, and only loads uncached ones
      * via http(s), if enabled. The file and jar loaders are only used to load the documents that are registered, since
      * the referenced contexts may come from untrusted input.
+     * <p>
+     * Documents registered with their content take precedence over the ones registered with a URI, and are kept
+     * separately, so that removing one makes the document registered with a URI for the same url, if any, used again.
      */
     private static class CachedDocumentLoader implements DocumentLoader {
 
         private final Map<String, URI> uriCache = new ConcurrentHashMap<>();
         private final Map<URI, Document> documentCache = new ConcurrentHashMap<>();
+        private final Map<String, Document> contentCache = new ConcurrentHashMap<>();
         private final DocumentLoader registrationLoader;
         private final DocumentLoader resolutionLoader;
         private final Monitor monitor;
@@ -262,6 +266,11 @@ public class TitaniumJsonLd implements JsonLd {
 
         @Override
         public Document loadDocument(URI url, DocumentLoaderOptions options) throws JsonLdError {
+            var content = contentCache.get(url.toString());
+            if (content != null) {
+                return content;
+            }
+
             var uri = Optional.of(url.toString())
                     .map(uriCache::get)
                     .orElse(url);
@@ -284,16 +293,11 @@ public class TitaniumJsonLd implements JsonLd {
         }
 
         public void register(String contextUrl, JsonObject document) {
-            var uri = URI.create(contextUrl);
-            uriCache.put(contextUrl, uri);
-            documentCache.put(uri, JsonDocument.of(document));
+            contentCache.put(contextUrl, JsonDocument.of(document));
         }
 
         public void unregister(String contextUrl) {
-            var uri = uriCache.remove(contextUrl);
-            if (uri != null) {
-                documentCache.remove(uri);
-            }
+            contentCache.remove(contextUrl);
         }
 
     }

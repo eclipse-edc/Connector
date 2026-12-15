@@ -132,8 +132,10 @@ public interface JsonLd {
     void registerCachedDocument(String url, JsonObject document);
 
     /**
-     * Removes a previously cached document. After removal the url will be resolved normally again (through
-     * the configured loaders) or fail if resolution is disabled.
+     * Removes a document registered with {@link #registerCachedDocument(String, JsonObject)}. After removal, the
+     * document registered with {@link #registerCachedDocument(String, URI)} for the url, e.g. a bundled one, is used
+     * again; if there is none, the url will be resolved normally again (through the configured loaders) or fail if
+     * resolution is disabled.
      *
      * @param url the context url to evict from the cache
      */
