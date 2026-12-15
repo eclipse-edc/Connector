@@ -33,7 +33,7 @@ import static java.lang.String.format;
  */
 public class InMemoryPartnerGroupStore implements PartnerGroupStore {
 
-    private final Map<String, PartnerGroup> groups = new ConcurrentHashMap<>();
+    private final Map<Key, PartnerGroup> groups = new ConcurrentHashMap<>();
     private final QueryResolver<PartnerGroup> queryResolver;
 
     public InMemoryPartnerGroupStore(CriterionOperatorRegistry criterionOperatorRegistry) {
@@ -74,7 +74,10 @@ public class InMemoryPartnerGroupStore implements PartnerGroupStore {
                 : StoreResult.success();
     }
 
-    private String key(String participantContextId, String id) {
-        return participantContextId + ":" + id;
+    private Key key(String participantContextId, String id) {
+        return new Key(participantContextId, id);
+    }
+
+    private record Key(String participantContextId, String id) {
     }
 }

@@ -101,6 +101,18 @@ public abstract class PartnerGroupStoreTestBase {
 
             assertThat(getStore().findById(OTHER_PARTICIPANT_CONTEXT_ID, "g1")).isNull();
         }
+
+        @Test
+        void shouldDistinguishParticipantContextAndId_whenTheyContainColons() {
+            var group = groupBuilder("c").participantContextId("a:b").build();
+            var otherGroup = groupBuilder("b:c").participantContextId("a").build();
+
+            assertThat(getStore().create(group)).isSucceeded();
+            assertThat(getStore().findById("a", "b:c")).isNull();
+            assertThat(getStore().create(otherGroup)).isSucceeded();
+            assertThat(getStore().findById("a:b", "c")).usingRecursiveComparison().isEqualTo(group);
+            assertThat(getStore().findById("a", "b:c")).usingRecursiveComparison().isEqualTo(otherGroup);
+        }
     }
 
     @Nested
