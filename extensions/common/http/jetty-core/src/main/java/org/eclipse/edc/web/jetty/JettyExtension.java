@@ -83,6 +83,11 @@ public class JettyExtension implements ServiceExtension {
     }
 
     @Override
+    public void prepare() {
+        jettyService.prepare();
+    }
+
+    @Override
     public void start() {
         jettyService.start();
     }

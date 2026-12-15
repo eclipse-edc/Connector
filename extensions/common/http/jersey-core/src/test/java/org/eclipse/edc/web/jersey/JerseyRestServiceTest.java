@@ -73,6 +73,52 @@ public class JerseyRestServiceTest {
     }
 
     @Test
+    @DisplayName("Verifies that resources registered in the prepare phase are served as soon as the web server starts")
+    void verifyResourcesRegisteredBeforeWebServerStart() {
+        var anotherPort = getFreePort();
+        createServices(
+                new PortMapping("default", httpPort, "/api"),
+                new PortMapping("late", anotherPort, "/late")
+        );
+        var filter = mock(FooRequestFilter.class);
+        jerseyRestService.registerResource(new TestController());
+
+        jettyService.prepare();
+        jerseyRestService.prepare();
+        jerseyRestService.registerResource(filter);
+        jerseyRestService.registerResource("late", new TestController());
+        jettyService.start();
+
+        given()
+                .get("http://localhost:" + httpPort + "/api/test/resource")
+                .then()
+                .statusCode(200)
+                .body(is("exists"));
+        verify(filter).filter(any(ContainerRequestContext.class));
+
+        jerseyRestService.start();
+
+        given()
+                .get("http://localhost:" + anotherPort + "/late/test/resource")
+                .then()
+                .statusCode(200)
+                .body(is("exists"));
+    }
+
+    @Test
+    @DisplayName("Verifies that registering a resource on an already initialized context raises an exception")
+    void verifyRegisterOnInitializedContext_shouldThrowException() {
+        startJetty(new PortMapping("default", httpPort, "/api"));
+        jerseyRestService.registerResource(new TestController());
+        jerseyRestService.start();
+
+        assertThatThrownBy(() -> jerseyRestService.registerResource(new BazController()))
+                .isInstanceOf(EdcException.class);
+        assertThatThrownBy(() -> jerseyRestService.registerDynamicResource("default", TestController.class, mock(FooRequestFilter.class)))
+                .isInstanceOf(EdcException.class);
+    }
+
+    @Test
     @DisplayName("Verifies that a second resource is available under a specific path and port")
     void verifyAnotherContextPath() {
         var anotherPort = getFreePort();
@@ -270,12 +316,16 @@ public class JerseyRestServiceTest {
     }
 
     private void startJetty(PortMapping... mapping) {
+        createServices(mapping);
+        jettyService.start();
+    }
+
+    private void createServices(PortMapping... mapping) {
         var config = new JettyConfiguration(null, null);
         var portMappings = new PortMappingRegistryImpl();
         Arrays.stream(mapping).forEach(portMappings::register);
         jettyService = new JettyService(config, monitor, portMappings);
         jerseyRestService = new JerseyRestService(jettyService, new JacksonTypeManager(), JerseyConfiguration.Builder.newInstance().build(), monitor);
-        jettyService.start();
     }
 
     //needs to be public, otherwise it won't get picked up

@@ -10,6 +10,7 @@
  *  Contributors:
  *       Microsoft Corporation - initial API and implementation
  *       Bayerische Motoren Werke Aktiengesellschaft (BMW AG) - improvements
+ *       Think-it GmbH - register the servlets before the web server starts
  *
  */
 
@@ -32,8 +33,10 @@ import org.glassfish.jersey.servlet.ServletContainer;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static java.util.stream.Collectors.toSet;
@@ -51,6 +54,8 @@ public class JerseyRestService implements WebService {
     private final Map<String, Map<Class<?>, List<Object>>> dynamicResources = new HashMap<>();
     private final JerseyConfiguration configuration;
     private final List<Supplier<Object>> additionalInstances = new ArrayList<>();
+    private final Set<String> registeredContexts = new HashSet<>();
+    private final Set<String> initializedContexts = new HashSet<>();
 
     public JerseyRestService(WebServer webServer, TypeManager typeManager, JerseyConfiguration configuration, Monitor monitor) {
         this.webServer = webServer;
@@ -61,18 +66,19 @@ public class JerseyRestService implements WebService {
 
     @Override
     public void registerResource(Object resource) {
-        controllers.computeIfAbsent(DEFAULT_CONTEXT_ALIAS, s -> new ArrayList<>())
-                .add(resource);
+        registerResource(DEFAULT_CONTEXT_ALIAS, resource);
     }
 
     @Override
     public void registerResource(String contextAlias, Object resource) {
+        failIfInitialized(contextAlias, resource);
         controllers.computeIfAbsent(contextAlias, s -> new ArrayList<>())
                 .add(resource);
     }
 
     @Override
     public void registerDynamicResource(String contextAlias, Class<?> target, Object resource) {
+        failIfInitialized(contextAlias, resource);
         dynamicResources
                 .computeIfAbsent(contextAlias, s -> new HashMap<>())
                 .computeIfAbsent(target, s -> new ArrayList<>())
@@ -83,15 +89,48 @@ public class JerseyRestService implements WebService {
         additionalInstances.add(instance);
     }
 
+    /**
+     * Registers a servlet on the web server for every context that has resources at this point. The Jersey application
+     * of a context is built when the web server initializes its servlet, so resources registered on these contexts
+     * before the web server starts are included.
+     */
+    public void prepare() {
+        registerContexts();
+    }
+
+    /**
+     * Registers a servlet for the contexts that got their first resource after {@link #prepare()}.
+     */
     public void start() {
+        registerContexts();
+    }
+
+    private void registerContexts() {
         try {
-            controllers.forEach(this::registerContext);
+            controllers.keySet().stream()
+                    .filter(registeredContexts::add)
+                    .toList()
+                    .forEach(this::registerContext);
         } catch (Exception e) {
             throw new EdcException(e);
         }
     }
 
-    private void registerContext(String contextAlias, List<Object> controllers) {
+    private void registerContext(String contextAlias) {
+        webServer.registerServlet(contextAlias, new DeferredServlet(() -> createServletContainer(contextAlias)));
+        monitor.debug("Registered Web API context alias: " + contextAlias);
+    }
+
+    private void failIfInitialized(String contextAlias, Object resource) {
+        if (initializedContexts.contains(contextAlias)) {
+            throw new EdcException("Cannot register resource %s on context '%s': the context has already been initialized"
+                    .formatted(resource.getClass().getName(), contextAlias));
+        }
+    }
+
+    private ServletContainer createServletContainer(String contextAlias) {
+        initializedContexts.add(contextAlias);
+        var controllers = this.controllers.get(contextAlias);
         var resourceConfig = new ResourceConfig();
 
         var dynamicResourcesForContext = dynamicResources.computeIfAbsent(contextAlias, s -> new HashMap<>());
@@ -116,10 +155,7 @@ public class JerseyRestService implements WebService {
         }
         resourceConfig.register(MultiPartFeature.class);
 
-        var servletContainer = new ServletContainer(resourceConfig);
-        webServer.registerServlet(contextAlias, servletContainer);
-
-        monitor.debug("Registered Web API context alias: " + contextAlias);
+        return new ServletContainer(resourceConfig);
     }
 
     /**

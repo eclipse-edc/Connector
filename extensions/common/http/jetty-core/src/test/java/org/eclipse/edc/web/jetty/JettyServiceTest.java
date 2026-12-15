@@ -26,11 +26,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -53,6 +55,25 @@ class JettyServiceTest {
 
         jettyService.start();
         jettyService.registerServlet("context", new TestServlet());
+
+        given()
+                .get("http://localhost:9191/path/test/resource")
+                .then()
+                .statusCode(200);
+    }
+
+    @Test
+    void shouldServeServletRegisteredBetweenPrepareAndStart_andNotAcceptConnectionsBeforeStart() {
+        var portMapping = new PortMapping("context", 9191, "/path");
+        when(portMappingRegistry.getAll()).thenReturn(List.of(portMapping));
+
+        jettyService.prepare();
+        jettyService.registerServlet("context", new TestServlet());
+
+        assertThatThrownBy(() -> given().get("http://localhost:9191/path/test/resource"))
+                .isInstanceOf(ConnectException.class);
+
+        jettyService.start();
 
         given()
                 .get("http://localhost:9191/path/test/resource")
