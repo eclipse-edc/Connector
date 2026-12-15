@@ -800,6 +800,7 @@ class ContractNegotiationProtocolServiceImplTest {
         when(store.findByIdAndLease(any())).thenReturn(StoreResult.alreadyLeased("leased"));
         when(validationService.validateInitialOffer(any(ParticipantAgent.class), isA(ValidatableConsumerOffer.class)))
                 .thenReturn(Result.success());
+        when(validationService.validateRequest(any(ParticipantAgent.class), any(ContractNegotiation.class))).thenReturn(Result.success());
 
         var result = methodCall.call(service, participantContext, message, tokenRepresentation);
 
@@ -824,6 +825,7 @@ class ContractNegotiationProtocolServiceImplTest {
         when(store.findByIdAndLease(any())).thenReturn(StoreResult.alreadyLeased("leased"));
         when(validationService.validateInitialOffer(any(ParticipantAgent.class), isA(ValidatableConsumerOffer.class)))
                 .thenReturn(Result.success());
+        when(validationService.validateRequest(any(ParticipantAgent.class), any(ContractNegotiation.class))).thenReturn(Result.success());
 
         methodCall.call(service, participantContext, message, tokenRepresentation);
 
@@ -833,7 +835,7 @@ class ContractNegotiationProtocolServiceImplTest {
 
     @ParameterizedTest
     @ArgumentsSource(NotifyArguments.class)
-    <M extends ProtocolRemoteMessage> void notify_shouldReturnBadRequest_whenRequestValidationFails(MethodCall<M> methodCall, M message) {
+    <M extends ProtocolRemoteMessage> void notify_shouldReturnBadRequestWithoutLeasing_whenRequestValidationFails(MethodCall<M> methodCall, M message) {
         var tokenRepresentation = tokenRepresentation();
         var validatableOffer = createValidatableConsumerOffer();
         when(consumerOfferResolver.resolveOffer(any(), any())).thenReturn(ServiceResult.success(validatableOffer));
@@ -849,7 +851,8 @@ class ContractNegotiationProtocolServiceImplTest {
         var result = methodCall.call(service, participantContext, message, tokenRepresentation);
 
         assertThat(result).isFailed().extracting(ServiceFailure::getReason).isEqualTo(BAD_REQUEST);
-        verify(store).breakLease(any());
+        verify(store, never()).findByIdAndLease(any());
+        verify(store, never()).breakLease(any());
         verifyNoInteractions(listener);
     }
 
