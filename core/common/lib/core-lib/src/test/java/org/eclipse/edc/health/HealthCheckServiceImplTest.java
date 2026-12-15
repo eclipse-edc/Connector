@@ -14,6 +14,7 @@
 
 package org.eclipse.edc.health;
 
+import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.system.health.HealthCheckResult;
 import org.eclipse.edc.spi.system.health.LivenessProvider;
 import org.eclipse.edc.spi.system.health.ReadinessProvider;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -57,6 +60,34 @@ class HealthCheckServiceImplTest {
         assertThat(service.isLive().isHealthy()).isFalse();
         verify(lpm, atLeastOnce()).get();
         verifyNoMoreInteractions(lpm);
+    }
+
+    @Test
+    void isLive_throwsException_shouldNotReportExceptionMessage() {
+        var provider = mock(LivenessProvider.class);
+        when(provider.get()).thenThrow(new RuntimeException("connection refused: internal-host:8200"));
+        service.addLivenessProvider(provider);
+
+        var result = service.isLive().getComponentResults();
+
+        assertThat(result).hasSize(1).first().satisfies(r -> {
+            assertThat(r.failed()).isTrue();
+            assertThat(r.getFailureMessages()).containsExactly("Health check failed");
+        });
+    }
+
+    @Test
+    void isLive_throwsException_shouldLogException() {
+        var monitor = mock(Monitor.class);
+        var service = new HealthCheckServiceImpl(monitor);
+        var provider = mock(LivenessProvider.class);
+        var exception = new RuntimeException("connection refused: internal-host:8200");
+        when(provider.get()).thenThrow(exception);
+        service.addLivenessProvider(provider);
+
+        service.isLive();
+
+        verify(monitor).warning(contains(provider.getClass().getName()), same(exception));
     }
 
     @Test

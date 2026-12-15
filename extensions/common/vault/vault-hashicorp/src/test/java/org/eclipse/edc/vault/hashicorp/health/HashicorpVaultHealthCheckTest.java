@@ -50,7 +50,7 @@ class HashicorpVaultHealthCheckTest {
         var result = healthCheck.get();
         
         assertThat(result).isFailed();
-        assertThat(result.getFailure()).messages().hasSize(1);
+        assertThat(result.getFailure()).messages().containsExactly("Vault is not available");
         verify(monitor).debug("Vault health check failed with reason(s): %s".formatted(healthCheckErr));
     }
 
