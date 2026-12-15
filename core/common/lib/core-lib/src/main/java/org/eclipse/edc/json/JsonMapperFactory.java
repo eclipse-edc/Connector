@@ -14,6 +14,10 @@
 
 package org.eclipse.edc.json;
 
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.core.util.BufferRecycler;
+import tools.jackson.core.util.JsonRecyclerPools;
+import tools.jackson.core.util.RecyclerPool;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.cfg.DateTimeFeature;
@@ -38,10 +42,28 @@ public class JsonMapperFactory {
      *     <li>the {@link JSONPModule} is registered to support {@code jakarta.json} types.</li>
      * </ul>
      *
+     * The buffers of parsers and generators are recycled through Jackson's default pool.
+     *
      * @return a new, independently configurable {@link JsonMapper} instance.
      */
     public static JsonMapper defaultJsonMapper() {
-        return JsonMapper.builder()
+        return defaultJsonMapper(JsonRecyclerPools.defaultPool());
+    }
+
+    /**
+     * Creates the default {@link JsonMapper}, as {@link #defaultJsonMapper()}, with the given pool for the buffers of
+     * its parsers and generators. Jackson's default pool, a single concurrent deque shared by all the threads, becomes
+     * a point of contention when many threads (de)serialize at once: {@link JsonRecyclerPools#sharedHybridPool()}
+     * avoids that.
+     *
+     * @param recyclerPool the pool of the buffers of parsers and generators.
+     * @return a new, independently configurable {@link JsonMapper} instance.
+     */
+    public static JsonMapper defaultJsonMapper(RecyclerPool<BufferRecycler> recyclerPool) {
+        var factory = JsonFactory.builder()
+                .recyclerPool(recyclerPool)
+                .build();
+        return JsonMapper.builder(factory)
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
                 .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
                 .configure(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, false)
