@@ -42,7 +42,16 @@ public class JacksonTypeManager implements TypeManager {
      * Default constructor.
      */
     public JacksonTypeManager() {
-        registerContext(DEFAULT_TYPE_CONTEXT, JsonMapperFactory.defaultJsonMapper());
+        this(JsonMapperFactory.defaultJsonMapper());
+    }
+
+    /**
+     * Creates a type manager whose default context, from which the other contexts derive, uses the given mapper.
+     *
+     * @param defaultMapper the mapper of the default context.
+     */
+    public JacksonTypeManager(ObjectMapper defaultMapper) {
+        registerContext(DEFAULT_TYPE_CONTEXT, defaultMapper);
     }
 
     @Override
