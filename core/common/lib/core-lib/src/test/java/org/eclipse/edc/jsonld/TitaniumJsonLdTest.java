@@ -278,6 +278,30 @@ class TitaniumJsonLdTest {
     }
 
     @Test
+    void unregisterCachedDocument_shouldUseDocumentRegisteredWithUriAgain() {
+        var context = "http://schema.org/";
+        var overridingDocument = createObjectBuilder()
+                .add("@context", createObjectBuilder().add("@vocab", "http://overriding.org/"))
+                .build();
+        var input = createObjectBuilder()
+                .add("@context", createArrayBuilder().add(context).build())
+                .add("name", "Jane Doe")
+                .build();
+
+        var service = defaultService(JsonLdConfiguration.Builder.newInstance().build());
+        service.registerCachedDocument(context, TestUtils.getFileFromResourceName("schema-org-light.jsonld").toURI());
+        service.registerCachedDocument(context, overridingDocument);
+
+        assertThat(service.expand(input)).isSucceeded()
+                .satisfies(expanded -> Assertions.assertThat(expanded.containsKey("http://overriding.org/name")).isTrue());
+
+        service.unregisterCachedDocument(context);
+
+        assertThat(service.expand(input)).isSucceeded()
+                .satisfies(expanded -> Assertions.assertThat(expanded.containsKey("http://schema.org/name")).isTrue());
+    }
+
+    @Test
     void expandAndCompact_withCustomContextAndNameClash() {
         var schemaContext = "http://schema.org/";
         var testSchemaContext = "http://test.org/";
