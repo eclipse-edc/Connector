@@ -34,7 +34,7 @@ import static java.lang.String.format;
  */
 public class InMemoryPartnerStore implements PartnerStore {
 
-    private final Map<String, Partner> partners = new ConcurrentHashMap<>();
+    private final Map<Key, Partner> partners = new ConcurrentHashMap<>();
     private final QueryResolver<Partner> queryResolver;
 
     public InMemoryPartnerStore(CriterionOperatorRegistry criterionOperatorRegistry) {
@@ -92,7 +92,10 @@ public class InMemoryPartnerStore implements PartnerStore {
                         !Objects.equals(existing.getId(), partner.getId()));
     }
 
-    private String key(String participantContextId, String id) {
-        return participantContextId + ":" + id;
+    private Key key(String participantContextId, String id) {
+        return new Key(participantContextId, id);
+    }
+
+    private record Key(String participantContextId, String id) {
     }
 }
