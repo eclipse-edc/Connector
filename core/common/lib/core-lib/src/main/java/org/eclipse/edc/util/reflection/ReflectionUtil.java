@@ -77,8 +77,17 @@ public class ReflectionUtil {
                 // e.g. "a[x][0]", whose first brackets hold no index, or an index above Integer.MAX_VALUE
                 throw new ReflectionException(e);
             }
-            var iterableObject = (List) getFieldValue("'%s'".formatted(propName), object);
-            return (T) iterableObject.get(arrayIndex);
+            var iterableObject = getFieldValue("'%s'".formatted(propName), object);
+            if (iterableObject == null) {
+                return null;
+            }
+            if (!(iterableObject instanceof List<?> list)) {
+                throw new ReflectionException("'%s' is not a list".formatted(propName));
+            }
+            if (arrayIndex >= list.size()) {
+                throw new ReflectionException("Index %d of '%s' is out of bounds".formatted(arrayIndex, propName));
+            }
+            return (T) list.get(arrayIndex);
         } else if (object instanceof Map<?, ?> map) {
             return (T) map.get(name);
         } else if (object instanceof List<?> list) {
@@ -122,10 +131,11 @@ public class ReflectionUtil {
         if (field == null) {
             throw new ReflectionException(propertyName);
         }
-        field.setAccessible(true);
         try {
+            field.setAccessible(true);
             return (T) field.get(object);
-        } catch (IllegalAccessException e) {
+        } catch (IllegalAccessException | RuntimeException e) {
+            // e.g. InaccessibleObjectException for a field of a class of a module that is not open
             throw new ReflectionException(e);
         }
     }

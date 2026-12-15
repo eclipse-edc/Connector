@@ -139,7 +139,30 @@ class ReflectionUtilTest {
         @Test
         void getFieldValue_withArrayIndex_outOfBounds() {
             var o = new TestObjectWithList("test-desc", 0, List.of(new TestObject("to1", 420), new TestObject("to2", 69)));
-            assertThatThrownBy(() -> ReflectionUtil.getFieldValue("nestedObjects[3]", o)).isInstanceOf(IndexOutOfBoundsException.class);
+            assertThatThrownBy(() -> ReflectionUtil.getFieldValue("nestedObjects[3]", o)).isInstanceOf(ReflectionException.class);
+        }
+
+        @Test
+        void getFieldValue_withArrayIndex_whenListIsNull() {
+            var o = new TestObjectWithList("test-desc", 0, null);
+
+            Object value = ReflectionUtil.getFieldValue("nestedObjects[0]", o);
+
+            assertThat(value).isNull();
+        }
+
+        @Test
+        void getFieldValue_withArrayIndex_whenFieldIsNotList() {
+            var o = new TestObject("test-desc", 1);
+
+            assertThatThrownBy(() -> ReflectionUtil.getFieldValue("description[0]", o)).isInstanceOf(ReflectionException.class);
+        }
+
+        @Test
+        void getFieldValue_whenFieldIsNotAccessible() {
+            var o = new TestObject("test-desc", 1);
+
+            assertThatThrownBy(() -> ReflectionUtil.getFieldValue("description.value", o)).isInstanceOf(ReflectionException.class);
         }
 
         @Test
