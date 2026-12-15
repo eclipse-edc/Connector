@@ -124,6 +124,8 @@ public class DefaultCredentialServiceClient implements CredentialServiceClient {
         } catch (IOException e) {
             monitor.warning("Error requesting VP", e);
             return retryableFailure("Error requesting VP: %s".formatted(e.getMessage()));
+        } catch (JacksonException e) {
+            return failure("Presentation Query failed: the response is not a valid presentation response: %s".formatted(e.getOriginalMessage()));
         }
     }
 
@@ -145,7 +147,11 @@ public class DefaultCredentialServiceClient implements CredentialServiceClient {
             return failure("Failed to deserialize presentation response. Details: %s".formatted(presentationResponse.getFailureDetail()));
         }
 
-        var vpResults = presentationResponse.getContent().getPresentation().stream()
+        var presentations = presentationResponse.getContent().getPresentation();
+        if (presentations == null) {
+            return success(List.of());
+        }
+        var vpResults = presentations.stream()
                 .map(this::parseVpToken)
                 .toList();
 
@@ -157,7 +163,9 @@ public class DefaultCredentialServiceClient implements CredentialServiceClient {
     }
 
     private Result<VerifiablePresentationContainer> parseVpToken(Object vpObj) {
-        if (vpObj instanceof String) { // JWT VP
+        if (vpObj == null) {
+            return failure("The presentation response contains a null presentation");
+        } else if (vpObj instanceof String) { // JWT VP
             return parseJwtVp(vpObj.toString());
         } else if (vpObj instanceof Map) { // LDP VP
             return parseLdpVp(vpObj);
