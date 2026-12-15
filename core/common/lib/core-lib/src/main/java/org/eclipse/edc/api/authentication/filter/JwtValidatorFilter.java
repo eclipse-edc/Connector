@@ -19,10 +19,13 @@ import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.PreMatching;
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.edc.keys.spi.PublicKeyResolver;
+import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.eclipse.edc.token.spi.TokenValidationService;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -31,6 +34,8 @@ import static org.eclipse.edc.api.authentication.filter.Constants.REQUEST_PROPER
 
 /**
  * Validates the JWT signature against the IdP's public key and validates basic claims, such as {@code iss} and {@code exp}.
+ * A request whose token is missing or not valid is answered with {@code 401} and a generic error: the reason is only
+ * logged, at debug level.
  */
 @PreMatching
 @Priority(Priorities.AUTHENTICATION)
@@ -39,11 +44,23 @@ public class JwtValidatorFilter implements ContainerRequestFilter {
     private final TokenValidationService tokenValidationService;
     private final PublicKeyResolver publicKeyResolver;
     private final List<TokenValidationRule> rules;
+    private final @Nullable Monitor monitor;
 
     public JwtValidatorFilter(TokenValidationService tokenValidationService, PublicKeyResolver publicKeyResolver, List<TokenValidationRule> rules) {
+        this(tokenValidationService, publicKeyResolver, rules, null);
+    }
+
+    /**
+     * Creates the filter.
+     *
+     * @param monitor the monitor the reason of a failed validation is logged to, at debug level, null to not log it.
+     */
+    public JwtValidatorFilter(TokenValidationService tokenValidationService, PublicKeyResolver publicKeyResolver, List<TokenValidationRule> rules,
+                              @Nullable Monitor monitor) {
         this.publicKeyResolver = publicKeyResolver;
         this.rules = rules;
         this.tokenValidationService = tokenValidationService;
+        this.monitor = monitor;
     }
 
 
@@ -62,7 +79,10 @@ public class JwtValidatorFilter implements ContainerRequestFilter {
             var tokenValidationResult = tokenValidationService.validate(token, publicKeyResolver, rules);
 
             if (tokenValidationResult.failed()) {
-                abort(requestContext, tokenValidationResult.getFailureDetail());
+                if (monitor != null) {
+                    monitor.debug(() -> "Token validation failed: %s".formatted(tokenValidationResult.getFailureDetail()));
+                }
+                abort(requestContext, "Invalid token");
                 return;
             }
 
@@ -71,8 +91,12 @@ public class JwtValidatorFilter implements ContainerRequestFilter {
     }
 
 
+    /**
+     * Aborts the request with {@code 401}. The message must be a constant: it is not escaped.
+     */
     private void abort(ContainerRequestContext ctx, String message) {
         ctx.abortWith(Response.status(Response.Status.UNAUTHORIZED)
+                .type(MediaType.APPLICATION_JSON)
                 .entity("{\"error\":\"" + message + "\"}")
                 .build());
     }

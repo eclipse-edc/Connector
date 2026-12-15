@@ -15,14 +15,19 @@
 package org.eclipse.edc.api.authentication.filter;
 
 import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.edc.spi.iam.ClaimToken;
+import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.function.Supplier;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.api.authentication.filter.Constants.REQUEST_PROPERTY_CLAIMS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -94,13 +99,15 @@ class JwtValidatorFilterTest {
     }
 
     @Test
-    void filter_tokenValidationFailed_abortsWithFailureDetail() {
+    void filter_tokenValidationFailed_abortsWithGenericError() {
+        var monitor = mock(Monitor.class);
+        var filter = new JwtValidatorFilter(tokenValidationService, mock(), List.of(), monitor);
         var request = mock(ContainerRequestContext.class);
         when(request.getMethod()).thenReturn("GET");
         when(request.getHeaderString("Authorization")).thenReturn("Bearer bad-token");
-
+        var failureDetail = "JWKSet did not contain a matching key (desired keyId: 'key\", \"x\": \"y')";
         when(tokenValidationService.validate(eq("bad-token"), any(), anyList()))
-                .thenReturn(Result.failure("invalid token"));
+                .thenReturn(Result.failure(failureDetail));
 
         filter.filter(request);
 
@@ -108,9 +115,12 @@ class JwtValidatorFilterTest {
         verify(request).getHeaderString("Authorization");
         verify(request).abortWith(argThat(response ->
                 response.getStatus() == Response.Status.UNAUTHORIZED.getStatusCode() &&
-                        response.getEntity() instanceof String &&
-                        ((String) response.getEntity()).contains("invalid token")));
+                        MediaType.APPLICATION_JSON_TYPE.equals(response.getMediaType()) &&
+                        "{\"error\":\"Invalid token\"}".equals(response.getEntity())));
         verifyNoMoreInteractions(request);
+        var message = ArgumentCaptor.forClass(Supplier.class);
+        verify(monitor).debug(message.capture());
+        assertThat(message.getValue().get()).asString().contains(failureDetail);
     }
 
     @Test

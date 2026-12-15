@@ -136,14 +136,15 @@ public class JwksPublicKeyResolver implements PublicKeyResolver {
 
         if (keys.isEmpty()) {
             var msg = "JWKSet did not contain a matching key (desired keyId: '%s')".formatted(keyId);
-            monitor.warning(msg);
+            // the key id comes from the token being validated: this is not a problem of the JWKSet
+            monitor.debug(msg);
             return Result.failure(msg);
         }
         if (keys.size() > 1) {
             var msg = keyId == null ?
                     "JWKSet contained %d keys, but no keyId was specified. Please consider specifying a keyId.".formatted(keys.size()) :
                     "JWKSet contained %d matching keys (desired keyId: '%s'), where only 1 is expected. Will abort!".formatted(keys.size(), keyId);
-            monitor.warning(msg);
+            monitor.debug(msg);
             return Result.failure(msg);
         }
 
