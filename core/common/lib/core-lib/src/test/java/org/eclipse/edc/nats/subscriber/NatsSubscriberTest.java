@@ -18,6 +18,7 @@ import io.nats.client.JetStreamSubscription;
 import io.nats.client.Message;
 import io.nats.client.impl.NatsJetStreamMetaData;
 import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.response.ResponseFailure;
 import org.eclipse.edc.spi.response.ResponseStatus;
 import org.eclipse.edc.spi.response.StatusResult;
 import org.junit.jupiter.api.AfterEach;
@@ -527,8 +528,8 @@ class NatsSubscriberTest {
         }
 
         @Override
-        protected Duration retryDelay(Message message, StatusResult<Void> result) {
-            return retryDelay != null ? retryDelay : super.retryDelay(message, result);
+        protected Duration retryDelay(Message message, ResponseFailure failure) {
+            return retryDelay != null ? retryDelay : super.retryDelay(message, failure);
         }
 
         static class Builder extends NatsSubscriber.Builder<TestSubscriber, Builder> {

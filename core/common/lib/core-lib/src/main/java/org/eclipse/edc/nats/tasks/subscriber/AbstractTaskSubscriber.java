@@ -19,6 +19,7 @@ import org.eclipse.edc.controlplane.tasks.ProcessTaskPayload;
 import org.eclipse.edc.controlplane.tasks.Task;
 import org.eclipse.edc.controlplane.tasks.TaskService;
 import org.eclipse.edc.nats.subscriber.NatsSubscriber;
+import org.eclipse.edc.spi.response.ResponseFailure;
 import org.eclipse.edc.spi.response.ResponseStatus;
 import org.eclipse.edc.spi.response.StatusResult;
 import org.eclipse.edc.transaction.spi.TransactionContext;
@@ -118,12 +119,12 @@ public abstract class AbstractTaskSubscriber<P extends ProcessTaskPayload> exten
      * for failed remote calls.
      */
     @Override
-    protected Duration retryDelay(Message message, StatusResult<Void> result) {
-        if (isTaskNotFound(result)) {
+    protected Duration retryDelay(Message message, ResponseFailure failure) {
+        if (isTaskNotFound(failure)) {
             var exponent = (int) Math.min(Math.max(deliveredCount(message) - 1, 0), MAX_RETRY_DELAY_EXPONENT);
             return notFoundRetryDelay.multipliedBy(1L << exponent);
         }
-        return super.retryDelay(message, result);
+        return super.retryDelay(message, failure);
     }
 
     /**
@@ -131,16 +132,16 @@ public abstract class AbstractTaskSubscriber<P extends ProcessTaskPayload> exten
      * logged as severe when its message is dropped, after {@link #maxRetries} deliveries.
      */
     @Override
-    protected void logRetry(Message message, StatusResult<Void> result, Duration delay) {
-        if (isTaskNotFound(result)) {
-            monitor.debug(retryLogMessage(result, delay));
+    protected void logRetry(Message message, ResponseFailure failure, Duration delay) {
+        if (isTaskNotFound(failure)) {
+            monitor.debug(retryLogMessage(failure, delay));
         } else {
-            super.logRetry(message, result, delay);
+            super.logRetry(message, failure, delay);
         }
     }
 
-    private boolean isTaskNotFound(StatusResult<Void> result) {
-        return result.failed() && result.getFailureMessages().stream().anyMatch(failure -> failure.startsWith(TASK_NOT_FOUND));
+    private boolean isTaskNotFound(ResponseFailure failure) {
+        return failure.getMessages().stream().anyMatch(message -> message.startsWith(TASK_NOT_FOUND));
     }
 
     @SuppressWarnings("unchecked")

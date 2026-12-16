@@ -75,7 +75,7 @@ class AbstractTaskSubscriberTest {
 
         assertThat(result.failed()).isTrue();
         assertThat(result.getFailure().status()).isEqualTo(ResponseStatus.ERROR_RETRY);
-        assertThat(subscriber.retryDelay(message, result)).isEqualTo(Duration.ofMillis(expectedDelayMillis));
+        assertThat(subscriber.retryDelay(message, result.getFailure())).isEqualTo(Duration.ofMillis(expectedDelayMillis));
     }
 
     @Test
@@ -87,7 +87,7 @@ class AbstractTaskSubscriberTest {
         var result = subscriber.handleMessage(message);
 
         assertThat(result.failed()).isTrue();
-        assertThat(subscriber.retryDelay(message, result)).isEqualTo(Duration.ofMillis(RETRY_BASE_DELAY * 2));
+        assertThat(subscriber.retryDelay(message, result.getFailure())).isEqualTo(Duration.ofMillis(RETRY_BASE_DELAY * 2));
     }
 
     @Test
@@ -96,7 +96,7 @@ class AbstractTaskSubscriberTest {
         var message = message(1);
         var result = subscriber.handleMessage(message);
 
-        subscriber.logRetry(message, result, NOT_FOUND_RETRY_DELAY);
+        subscriber.logRetry(message, result.getFailure(), NOT_FOUND_RETRY_DELAY);
 
         verify(monitor).debug(contains("Task not found: task-id"));
         verify(monitor, never()).warning(anyString());
@@ -109,7 +109,7 @@ class AbstractTaskSubscriberTest {
         var message = message(1);
         var result = subscriber.handleMessage(message);
 
-        subscriber.logRetry(message, result, Duration.ofSeconds(2));
+        subscriber.logRetry(message, result.getFailure(), Duration.ofSeconds(2));
 
         verify(monitor).warning(contains("counter-party not reachable"));
     }
