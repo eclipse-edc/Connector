@@ -18,6 +18,7 @@ import io.nats.client.JetStreamSubscription;
 import io.nats.client.Message;
 import io.nats.client.impl.NatsJetStreamMetaData;
 import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.response.ResponseFailure;
 import org.eclipse.edc.spi.response.ResponseStatus;
 import org.eclipse.edc.spi.response.StatusResult;
 import org.junit.jupiter.api.AfterEach;
@@ -149,6 +150,20 @@ class NatsSubscriberTest {
             verify(third).nakWithDelay(Duration.ofMillis(RETRY_BASE_DELAY * 8));
         });
         verify(first, never()).nak();
+    }
+
+    @Test
+    void shouldNakWithDelayOfSubclass_whenItChoosesOneForTheFailure() {
+        var message = messageDeliveredTimes(1);
+        when(subscription.fetch(anyInt(), anyLong()))
+                .thenReturn(List.of(message))
+                .thenReturn(List.of());
+        subscriber = subscriber(m -> StatusResult.failure(ResponseStatus.ERROR_RETRY, "retry soon"));
+        subscriber.retryDelay = Duration.ofMillis(5);
+
+        subscriber.startConsuming(subscription);
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(message).nakWithDelay(Duration.ofMillis(5)));
     }
 
     @Test
@@ -502,12 +517,19 @@ class NatsSubscriberTest {
 
         private Function<Message, StatusResult<Void>> handler;
         private List<Message> handled;
+        // when set, the delay chosen for every retryable failure
+        private Duration retryDelay;
 
         @Override
         protected StatusResult<Void> handleMessage(Message message) {
             var result = handler.apply(message);
             handled.add(message);
             return result;
+        }
+
+        @Override
+        protected Duration retryDelay(Message message, ResponseFailure failure) {
+            return retryDelay != null ? retryDelay : super.retryDelay(message, failure);
         }
 
         static class Builder extends NatsSubscriber.Builder<TestSubscriber, Builder> {

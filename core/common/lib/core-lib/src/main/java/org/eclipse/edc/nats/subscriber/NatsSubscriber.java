@@ -22,6 +22,7 @@ import io.nats.client.Options;
 import io.nats.client.PullSubscribeOptions;
 import io.nats.client.api.StorageType;
 import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.response.ResponseFailure;
 import org.eclipse.edc.spi.response.StatusResult;
 import org.eclipse.edc.spi.system.ExecutorInstrumentation;
 
@@ -247,8 +248,9 @@ public abstract class NatsSubscriber {
                     monitor.severe("Failed to handle Nats message, received a fatal error: " + result.getFailureMessages());
                     message.term();
                 } else {
-                    var delay = retryDelay(message);
-                    monitor.warning("Failed to handle Nats message, retrying in %s: %s".formatted(delay, result.getFailureMessages()));
+                    var failure = result.getFailure();
+                    var delay = retryDelay(message, failure);
+                    logRetry(message, failure, delay);
                     message.nakWithDelay(delay);
                 }
                 return;
@@ -324,6 +326,34 @@ public abstract class NatsSubscriber {
             // the message is redelivered once its ack wait expires
             monitor.warning("NATS subscriber %s: cannot nak the message: %s".formatted(name, e.getMessage()));
         }
+    }
+
+    /**
+     * The delay before a message whose handling failed with a retryable error is delivered again. By default
+     * {@link #retryDelay(Message)}: subclasses can choose another delay for a specific failure.
+     *
+     * @param message the message.
+     * @param failure the retryable failure returned by {@link #handleMessage(Message)}.
+     * @return the delay.
+     */
+    protected Duration retryDelay(Message message, ResponseFailure failure) {
+        return retryDelay(message);
+    }
+
+    /**
+     * Logs that a message whose handling failed with a retryable error will be delivered again. By default a warning:
+     * subclasses can log an expected failure at a lower level.
+     *
+     * @param message the message.
+     * @param failure the retryable failure returned by {@link #handleMessage(Message)}.
+     * @param delay   the delay before the message is delivered again.
+     */
+    protected void logRetry(Message message, ResponseFailure failure, Duration delay) {
+        monitor.warning(retryLogMessage(failure, delay));
+    }
+
+    protected String retryLogMessage(ResponseFailure failure, Duration delay) {
+        return "Failed to handle Nats message, retrying in %s: %s".formatted(delay, failure.getMessages());
     }
 
     /**
