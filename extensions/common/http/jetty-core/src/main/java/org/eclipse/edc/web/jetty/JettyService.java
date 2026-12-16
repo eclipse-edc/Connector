@@ -12,6 +12,7 @@
  *       Fraunhofer-Gesellschaft zur Förderung der angewandten Forschung e.V. - added method
  *       ZF Friedrichshafen AG - Set connector name
  *       Materna Information & Communications SE - disable Jetty send server version
+ *       Think-it GmbH - assemble the server before starting it
  *
  */
 
@@ -76,20 +77,36 @@ public class JettyService implements WebServer {
         handlers.put("/", new ServletContextHandler("/", NO_SESSIONS));
     }
 
+    /**
+     * Assembles the server: one connector and one context handler for every registered port mapping. The server is not
+     * started, so no port accepts connections yet: servlets registered between this call and {@link #start()} are
+     * available as soon as the ports open.
+     */
+    public void prepare() {
+        if (server != null) {
+            return;
+        }
+        server = new Server();
+        var portMappingsDescription = portMappingRegistry.getAll().stream()
+                .peek(mapping -> {
+                    server.addConnector(createConnector(mapping));
+                    getOrCreate(mapping.path()).setVirtualHosts(List.of("@" + mapping.name()));
+                })
+                .map(PortMapping::toString)
+                .collect(joining(", "));
+
+        server.setHandler(new ContextHandlerCollection(handlers.values().toArray(ServletContextHandler[]::new)));
+        monitor.debug("Port mappings: " + portMappingsDescription);
+    }
+
+    /**
+     * Starts the server, assembling it first if {@link #prepare()} was not called. Jetty starts the connectors after the
+     * handlers, so the registered servlets are initialized before any port accepts connections.
+     */
     public void start() {
         try {
-            server = new Server();
-            var portMappingsDescription = portMappingRegistry.getAll().stream()
-                    .peek(mapping -> {
-                        server.addConnector(createConnector(mapping));
-                        handlers.put(mapping.path(), createHandler(mapping));
-                    })
-                    .map(PortMapping::toString)
-                    .collect(joining(", "));
-
-            server.setHandler(new ContextHandlerCollection(handlers.values().toArray(ServletContextHandler[]::new)));
+            prepare();
             server.start();
-            monitor.debug("Port mappings: " + portMappingsDescription);
         } catch (Exception e) {
             throw new EdcException("Error starting Jetty service", e);
         }
@@ -146,13 +163,6 @@ public class JettyService implements WebServer {
         connectorConfigurationCallbacks.forEach(c -> c.accept(connector));
 
         return connector;
-    }
-
-    @NotNull
-    private ServletContextHandler createHandler(PortMapping mapping) {
-        var handler = new ServletContextHandler("/", NO_SESSIONS);
-        handler.setVirtualHosts(List.of("@" + mapping.name()));
-        return handler;
     }
 
     @NotNull

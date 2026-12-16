@@ -73,6 +73,11 @@ public class JerseyExtension implements ServiceExtension {
     }
 
     @Override
+    public void prepare() {
+        jerseyRestService.prepare();
+    }
+
+    @Override
     public void start() {
         jerseyRestService.start();
     }
