@@ -47,6 +47,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
@@ -88,6 +89,14 @@ class BitstringStatusListRevocationServiceTest {
 
     private static final int REVOKED_INDEX = 10;
     private static final int NOT_REVOKED_INDEX = 15;
+    private static final List<StatusMessage> TWO_BIT_MESSAGES = List.of(
+            new StatusMessage("0x2", "suspended"), new StatusMessage("0x0", "accepted"),
+            new StatusMessage("0x3", "rejected"), new StatusMessage("0x1", "pending"));
+    private static final List<StatusMessage> THREE_BIT_MESSAGES = List.of(
+            new StatusMessage("0x0", "zero"), new StatusMessage("0x1", "one"),
+            new StatusMessage("0x2", "two"), new StatusMessage("0x3", "three"),
+            new StatusMessage("0x4", "four"), new StatusMessage("0x5", "five"),
+            new StatusMessage("0x6", "six"), new StatusMessage("0x7", "seven"));
 
     @RegisterExtension
     static WireMockExtension server = WireMockExtension.newInstance()
@@ -115,8 +124,14 @@ class BitstringStatusListRevocationServiceTest {
     }
 
     private String generateBitstring(int size, int index, long value) {
+        return value == 0 ? bitstringWithSetBits(size) : bitstringWithSetBits(size, index);
+    }
+
+    private String bitstringWithSetBits(int size, int... indices) {
         var bitstring = BitString.Builder.newInstance().size(size).build();
-        bitstring.set(index, value != 0);
+        for (var index : indices) {
+            bitstring.set(index, true);
+        }
 
         return BitString.Writer.newInstance().encoder(Base64.getUrlEncoder().withoutPadding()).writeMultibase(bitstring).getContent();
     }
@@ -124,11 +139,7 @@ class BitstringStatusListRevocationServiceTest {
     @Nested
     public class CheckValidity {
         @Test
-        void checkValidity_compactKeys_statusSizeGreaterThanOne_shouldFail() {
-            // a valid status list, in which the entry is not set: without the statusSize check the credential is accepted
-            var bitstringCredential = TestData.BitstringStatusList.BITSTRING_STATUS_LIST_CREDENTIAL_SINGLE_SUBJECT_TEMPLATE.formatted(generateBitstring());
-            server.stubFor(get("/credentials/status/3").willReturn(ok(bitstringCredential)));
-
+        void checkValidity_compactKeys_multiBitWithoutStatusMessage_shouldFail() {
             // JWT credentials carry the properties with their compact names
             var credential = new CredentialStatus("test-id", BITSTRING_STATUSLIST_CREDENTIAL,
                     Map.of("statusPurpose", "revocation",
@@ -138,8 +149,34 @@ class BitstringStatusListRevocationServiceTest {
 
             var result = revocationService.checkValidity(credential);
 
-            assertThat(result).isFailed().detail().contains("Unsupported statusSize");
+            assertThat(result).isFailed().detail().contains("statusMessage must be present");
             server.verify(0, getRequestedFor(anyUrl()));
+        }
+
+        @Test
+        void checkValidity_twoBitRevocation() {
+            var bits = bitstringWithSetBits(2 * BitstringStatusListRevocationService.DEFAULT_MINIMUM_NUMBER_OF_ENTRIES, 2);
+            var body = BITSTRING_STATUS_LIST_CREDENTIAL_PURPOSE_TEMPLATE.formatted("revocation", bits);
+            server.stubFor(get("/credentials/status/3").willReturn(ok(body)));
+
+            assertThat(revocationService.checkValidity(statusListEntry("revocation", 0, 2, TWO_BIT_MESSAGES))).isSucceeded();
+            assertThat(revocationService.checkValidity(statusListEntry("revocation", 1, 2, TWO_BIT_MESSAGES))).isFailed()
+                    .detail().contains("Credential status is 'revocation'");
+        }
+
+        @Test
+        void checkValidity_threeBitEntries_ignoreIncompleteTrailingBits() {
+            var service = new BitstringStatusListRevocationService(mapper, 5 * 60 * 1000, singleton("application/json"),
+                    new EdcHttpClientImpl(new OkHttpClient(), RetryPolicy.ofDefaults(), mock()), tokenValidationService, didPublicKeyResolver, 5);
+            var body = BITSTRING_STATUS_LIST_CREDENTIAL_PURPOSE_TEMPLATE.formatted("revocation", bitstringWithSetBits(16, 15));
+            server.stubFor(get("/credentials/status/3").willReturn(ok(body)));
+
+            assertThat(service.checkValidity(statusListEntry("revocation", 4, 3, THREE_BIT_MESSAGES))).isSucceeded();
+            assertThat(service.checkValidity(statusListEntry("revocation", 5, 3, THREE_BIT_MESSAGES))).isFailed()
+                    .detail().contains("outside the status list (size 5)");
+            // Multiplying this index by three before checking bounds would wrap the offset to 2.
+            assertThat(service.checkValidity(statusListEntry("revocation", 1_431_655_766, 3, THREE_BIT_MESSAGES))).isFailed()
+                    .detail().contains("outside the status list");
         }
 
         @Test
@@ -536,10 +573,7 @@ class BitstringStatusListRevocationServiceTest {
         }
 
         @Test
-        void getStatusPurpose_statusSizeGreaterThanOne_shouldFail() {
-            var body = BITSTRING_STATUS_LIST_CREDENTIAL_PURPOSE_TEMPLATE.formatted("revocation", generateBitstring());
-            server.stubFor(get("/credentials/status/3").willReturn(ok(body)));
-
+        void getStatusPurpose_multiBitWithoutStatusMessage_shouldFail() {
             var credential = TestFunctions.createCredentialBuilder()
                     .credentialStatus(new CredentialStatus("test-id", BitstringStatusListStatus.TYPE,
                             Map.of("statusPurpose", "revocation",
@@ -549,8 +583,34 @@ class BitstringStatusListRevocationServiceTest {
                     .build();
 
             assertThat(revocationService.getStatusPurpose(credential)).isFailed()
-                    .detail().contains("Unsupported statusSize");
+                    .detail().contains("statusMessage must be present");
             server.verify(0, getRequestedFor(anyUrl()));
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "0, accepted", "1, pending", "2, suspended", "3, rejected" })
+        void getStatusPurpose_twoBitMessage_matchesByCode(int index, String expected) {
+            // The first four entries are 00, 01, 10, 11.
+            var bits = bitstringWithSetBits(2 * BitstringStatusListRevocationService.DEFAULT_MINIMUM_NUMBER_OF_ENTRIES, 3, 4, 6, 7);
+            var body = BITSTRING_STATUS_LIST_CREDENTIAL_PURPOSE_TEMPLATE.formatted("message", bits);
+            server.stubFor(get("/credentials/status/3").willReturn(ok(body)));
+            var credential = TestFunctions.createCredentialBuilder()
+                    .credentialStatus(statusListEntry("message", index, 2, TWO_BIT_MESSAGES))
+                    .build();
+
+            assertThat(revocationService.getStatusPurpose(credential)).isSucceeded().isEqualTo(expected);
+        }
+
+        @Test
+        void getStatusPurpose_threeBitMessage_spansBytes() {
+            var bits = bitstringWithSetBits(3 * BitstringStatusListRevocationService.DEFAULT_MINIMUM_NUMBER_OF_ENTRIES, 6, 7);
+            var body = BITSTRING_STATUS_LIST_CREDENTIAL_PURPOSE_TEMPLATE.formatted("message", bits);
+            server.stubFor(get("/credentials/status/3").willReturn(ok(body)));
+            var credential = TestFunctions.createCredentialBuilder()
+                    .credentialStatus(statusListEntry("message", 2, 3, THREE_BIT_MESSAGES))
+                    .build();
+
+            assertThat(revocationService.getStatusPurpose(credential)).isSucceeded().isEqualTo("six");
         }
 
         @Test
@@ -863,6 +923,15 @@ class BitstringStatusListRevocationServiceTest {
             jwt.sign(new ECDSASigner(signingKey));
             return jwt.serialize();
         }
+    }
+
+    private CredentialStatus statusListEntry(String purpose, int index, int size, List<StatusMessage> messages) {
+        return new CredentialStatus("test-id", BitstringStatusListStatus.TYPE,
+                Map.of(STATUS_LIST_PURPOSE, purpose,
+                        STATUS_LIST_INDEX, index,
+                        STATUS_LIST_SIZE, size,
+                        STATUS_LIST_MESSAGES, messages,
+                        STATUS_LIST_CREDENTIAL, "http://localhost:%d/credentials/status/3".formatted(server.getPort())));
     }
 
     private CredentialStatus statusListEntry(int index) {

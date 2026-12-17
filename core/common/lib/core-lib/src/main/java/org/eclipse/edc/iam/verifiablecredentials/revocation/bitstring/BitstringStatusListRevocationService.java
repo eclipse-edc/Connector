@@ -59,9 +59,8 @@ public class BitstringStatusListRevocationService extends BaseRevocationListServ
 
     @Override
     protected Result<Void> preliminaryChecks(BitstringStatusListStatus credentialStatus) {
-        var statusSize = credentialStatus.getStatusSize();
-        if (statusSize != 1) {
-            return Result.failure("Unsupported statusSize: currently only statusSize = 1 is supported. The VC contained statusSize = %d".formatted(statusSize));
+        if (credentialStatus.getStatusSize() > 1 && credentialStatus.getStatusMessage().isEmpty()) {
+            return Result.failure("If statusSize is > 1, statusMessage must be present.");
         }
         return success();
     }
@@ -83,30 +82,34 @@ public class BitstringStatusListRevocationService extends BaseRevocationListServ
         var bitstring = compressedBitstring.getContent();
 
         // the specification requires a minimum number of entries, so that a credential's status can't be told apart easily
-        var numberOfEntries = bitstring.length() / credentialStatus.getStatusSize();
+        var statusSize = credentialStatus.getStatusSize();
+        var numberOfEntries = bitstring.length() / statusSize;
         if (numberOfEntries < minimumNumberOfEntries) {
             return Result.failure("The status list has %d entries, fewer than the minimum of %d".formatted(numberOfEntries, minimumNumberOfEntries));
         }
 
-        var indexCheck = checkIndex(bitstring, credentialStatus.getStatusListIndex());
-        if (indexCheck.failed()) {
-            return indexCheck.mapEmpty();
+        var index = credentialStatus.getStatusListIndex();
+        if (index < 0 || index >= numberOfEntries) {
+            return Result.failure("The status list index %d is outside the status list (size %d)".formatted(index, numberOfEntries));
         }
-        var statusFlag = bitstring.get(credentialStatus.getStatusListIndex());
+
+        var offset = index * statusSize;
+        var value = 0;
+        for (var i = 0; i < statusSize; i++) {
+            value = (value << 1) | (bitstring.get(offset + i) ? 1 : 0);
+        }
 
         var statusPurpose = credentialStatus.getStatusListPurpose();
-        // if the purpose is "message", we need to check the statusMessage object for the actual string
         if (statusPurpose.equalsIgnoreCase("message")) {
-            var statusString = statusFlag ? "0x1" : "0x0";
-            statusPurpose = credentialStatus.getStatusMessage().stream().filter(sm -> sm.status().equals(statusString)).map(StatusMessage::message).findAny().orElse(statusPurpose);
-
-            return success(statusPurpose);
-        } else if (statusFlag) {
-            // currently, this supports only a statusSize of 1
-            return success(statusPurpose);
+            var statusCode = "0x" + Integer.toHexString(value);
+            return success(credentialStatus.getStatusMessage().stream()
+                    .filter(sm -> sm.status().equalsIgnoreCase(statusCode))
+                    .findFirst()
+                    .map(StatusMessage::message)
+                    .orElse(statusPurpose));
         }
 
-        return success(null);
+        return success(value == 0 ? null : statusPurpose);
     }
 
     @Override
