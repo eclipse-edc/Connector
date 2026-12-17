@@ -30,31 +30,31 @@ class PresentationFormatRuleTest {
 
     @Test
     void vcdm11_matches() {
-        assertThat(new PresentationFormatRule(CredentialFormat.VC1_0_JWT).checkRule(token(Map.of("vp", Map.of())), Map.of()))
+        assertThat(new PresentationFormatRule(CredentialFormat.VC1_0_JWT).checkRule(token(Map.of("vp", Map.of()))))
                 .isSucceeded();
     }
 
     @Test
     void vcdm11_vcdm20Context_fails() {
-        assertThat(new PresentationFormatRule(CredentialFormat.VC1_0_JWT).checkRule(token(Map.of("vp", Map.of(), "@context", V2_CONTEXT)), Map.of()))
+        assertThat(new PresentationFormatRule(CredentialFormat.VC1_0_JWT).checkRule(token(Map.of("vp", Map.of(), "@context", V2_CONTEXT))))
                 .isFailed().detail().contains("Not a valid VCDM 1.1 presentation");
     }
 
     @Test
     void vcdm20_matches() {
-        assertThat(new PresentationFormatRule(CredentialFormat.VC2_0_JOSE).checkRule(token(Map.of("@context", V2_CONTEXT)), Map.of()))
+        assertThat(new PresentationFormatRule(CredentialFormat.VC2_0_JOSE).checkRule(token(Map.of("@context", V2_CONTEXT))))
                 .isSucceeded();
     }
 
     @Test
     void vcdm20_vpClaim_fails() {
-        assertThat(new PresentationFormatRule(CredentialFormat.VC2_0_JOSE).checkRule(token(Map.of("vp", Map.of(), "@context", V2_CONTEXT)), Map.of()))
+        assertThat(new PresentationFormatRule(CredentialFormat.VC2_0_JOSE).checkRule(token(Map.of("vp", Map.of(), "@context", V2_CONTEXT))))
                 .isFailed().detail().contains("Not a valid VCDM 2.0 presentation");
     }
 
     @Test
     void vcClaim_fails() {
-        assertThat(new PresentationFormatRule(CredentialFormat.VC2_0_JOSE).checkRule(token(Map.of("vc", Map.of(), "@context", V2_CONTEXT)), Map.of()))
+        assertThat(new PresentationFormatRule(CredentialFormat.VC2_0_JOSE).checkRule(token(Map.of("vc", Map.of(), "@context", V2_CONTEXT))))
                 .isFailed();
     }
 

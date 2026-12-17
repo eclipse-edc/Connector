@@ -119,7 +119,7 @@ public class JwtPresentationVerifier implements CredentialVerifier {
     }
 
     private boolean isCredential(String serializedJwt) {
-        TokenValidationRule isCredential = (claimToken, additional) -> isCredential(claimToken.getClaims()) ? Result.success() : Result.failure("Not a credential");
+        TokenValidationRule isCredential = claimToken -> isCredential(claimToken.getClaims()) ? Result.success() : Result.failure("Not a credential");
         return tokenValidationService.validate(serializedJwt, TokenValidationService.NO_SIGNATURE_VERIFICATION, List.of(isCredential))
                 .succeeded();
     }
@@ -128,7 +128,7 @@ public class JwtPresentationVerifier implements CredentialVerifier {
      * Returns the rule that accepts the token if it is a credential or a VCDM 1.1 presentation.
      */
     private TokenValidationRule isCredentialOrVcdm1_1presentation() {
-        return (claimToken, additional) -> {
+        return claimToken -> {
             var claims = claimToken.getClaims();
             return isCredential(claims) || JwtPresentationFormat.of(claims) == CredentialFormat.VC1_0_JWT
                     ? Result.success()
@@ -140,7 +140,7 @@ public class JwtPresentationVerifier implements CredentialVerifier {
      * Returns the rule that validates the token as either a credential or a presentation, depending on its claims.
      */
     private TokenValidationRule verifiableDocumentRule(VerifierContext context) {
-        return (claimToken, additional) -> {
+        return claimToken -> {
             var claims = claimToken.getClaims();
 
             if (isCredential(claims)) {
@@ -148,7 +148,7 @@ public class JwtPresentationVerifier implements CredentialVerifier {
                     return Result.failure("Expected a presentation, but the JWT contains a credential.");
                 }
                 var rules = tokenValidationRulesRegistry.getRules(Constants.JWT_VC_TOKEN_CONTEXT);
-                return TokenValidationRule.allOf(rules).checkRule(claimToken, additional);
+                return TokenValidationRule.allOf(rules).checkRule(claimToken);
             }
 
             if (context.isCredentialExpected()) {
@@ -156,15 +156,15 @@ public class JwtPresentationVerifier implements CredentialVerifier {
             }
 
             if (isPresentation(claims)) {
-                return validateAsPresentation(claimToken, additional, context);
+                return validateAsPresentation(claimToken, context);
             }
 
             return Result.failure("Either '%s' or '%s' claim must be present in JWT.".formatted(Constants.VP_CLAIM, Constants.VC_CLAIM));
         };
     }
 
-    private Result<Void> validateAsPresentation(ClaimToken claimToken, @Nullable Map<String, Object> additional, VerifierContext context) {
-        var verificationResult = TokenValidationRule.allOf(vpValidationRules(context.getAudience())).checkRule(claimToken, additional);
+    private Result<Void> validateAsPresentation(ClaimToken claimToken, VerifierContext context) {
+        var verificationResult = TokenValidationRule.allOf(vpValidationRules(context.getAudience())).checkRule(claimToken);
         if (verificationResult.failed()) {
             // the credentials of a presentation that is not valid are not verified
             return verificationResult;

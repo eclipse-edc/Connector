@@ -25,9 +25,6 @@ import org.eclipse.edc.spi.result.StoreFailure;
 import org.eclipse.edc.spi.result.StoreResult;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.Map;
 
 /**
  * This rule checks that the JTI claim is valid, that means that the same JTI claim has not been encountered within the token's lifetime.
@@ -44,7 +41,7 @@ public class JtiValidationRule implements TokenValidationRule {
     }
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         var jti = toVerify.getStringClaim(JwtRegisteredClaimNames.JWT_ID);
         if (jti == null) {
             return Result.success();

@@ -18,10 +18,8 @@ import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
-import java.util.Map;
 
 import static org.eclipse.edc.verifiablecredentials.jwt.Constants.TYPE;
 
@@ -37,7 +35,7 @@ public class PresentationTypeRule implements TokenValidationRule {
     }
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         var type = toVerify.getClaim(TYPE);
         if (type == null) {
             return Result.failure("Not a valid VP token - missing the '%s' claim".formatted(TYPE));

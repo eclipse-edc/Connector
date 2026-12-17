@@ -19,9 +19,6 @@ import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.eclipse.edc.util.string.StringUtils;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.Map;
 
 import static org.eclipse.edc.iam.decentralizedclaims.spi.SelfIssuedTokenConstants.PRESENTATION_TOKEN_CLAIM;
 
@@ -31,7 +28,7 @@ import static org.eclipse.edc.iam.decentralizedclaims.spi.SelfIssuedTokenConstan
 public class TokenNotNullRule implements TokenValidationRule {
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         return toVerify.getClaim(PRESENTATION_TOKEN_CLAIM) instanceof String token && !StringUtils.isNullOrEmpty(token) ?
                 Result.success() :
                 Result.failure("The '%s' claim is mandatory and must not be null.".formatted(PRESENTATION_TOKEN_CLAIM));

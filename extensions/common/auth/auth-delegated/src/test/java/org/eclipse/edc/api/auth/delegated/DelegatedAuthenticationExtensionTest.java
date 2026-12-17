@@ -118,9 +118,9 @@ class DelegatedAuthenticationExtensionTest {
                 .claim(EXPIRATION_TIME, now.plusSeconds(600).getEpochSecond())
                 .build();
         assertThat(rules.getAllValues()).filteredOn(NotBeforeValidationRule.class::isInstance).singleElement()
-                .satisfies(rule -> assertThat(rule.checkRule(notBefore, null).succeeded()).isEqualTo(valid));
+                .satisfies(rule -> assertThat(rule.checkRule(notBefore).succeeded()).isEqualTo(valid));
         assertThat(rules.getAllValues()).filteredOn(ExpirationIssuedAtValidationRule.class::isInstance).singleElement()
-                .satisfies(rule -> assertThat(rule.checkRule(issuedAt, null).succeeded()).isEqualTo(valid));
+                .satisfies(rule -> assertThat(rule.checkRule(issuedAt).succeeded()).isEqualTo(valid));
     }
 
     @Test

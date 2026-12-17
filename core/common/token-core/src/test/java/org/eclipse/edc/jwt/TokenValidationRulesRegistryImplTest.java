@@ -28,20 +28,20 @@ class TokenValidationRulesRegistryImplTest {
 
     @Test
     void addRule() {
-        registry.addRule("foo", (toVerify, additional) -> Result.success());
+        registry.addRule("foo", toVerify -> Result.success());
         assertThat(registry.getRules("foo")).hasSize(1);
     }
 
     @Test
     void addRule_whenExists_shouldAdd() {
-        registry.addRule("foo", (toVerify, additional) -> Result.success());
-        registry.addRule("foo", (toVerify, additional) -> Result.success());
+        registry.addRule("foo", toVerify -> Result.success());
+        registry.addRule("foo", toVerify -> Result.success());
         assertThat(registry.getRules("foo")).hasSize(2);
     }
 
     @Test
     void addRule_whenExistsSameInstance_shouldAdd() {
-        TokenValidationRule rule = (toVerify, additional) -> Result.success();
+        TokenValidationRule rule = toVerify -> Result.success();
         registry.addRule("foo", rule);
         registry.addRule("foo", rule);
         assertThat(registry.getRules("foo")).hasSize(2);
@@ -49,10 +49,10 @@ class TokenValidationRulesRegistryImplTest {
 
     @Test
     void getRules() {
-        registry.addRule("rules", (toVerify, additional) -> Result.success());
+        registry.addRule("rules", toVerify -> Result.success());
         var rules = registry.getRules("rules");
         assertThat(rules).hasSize(1);
 
-        assertThatThrownBy(() -> rules.add((toVerify, additional) -> Result.success()));
+        assertThatThrownBy(() -> rules.add(toVerify -> Result.success()));
     }
 }

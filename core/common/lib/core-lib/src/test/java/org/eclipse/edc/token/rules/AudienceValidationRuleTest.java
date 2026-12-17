@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static com.nimbusds.jwt.JWTClaimNames.AUDIENCE;
-import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AudienceValidationRuleTest {
@@ -35,7 +34,7 @@ class AudienceValidationRuleTest {
                 .claim(AUDIENCE, List.of(endpointAudience))
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }
@@ -46,7 +45,7 @@ class AudienceValidationRuleTest {
                 .claim(AUDIENCE, List.of("fake-audience"))
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages())
@@ -58,7 +57,7 @@ class AudienceValidationRuleTest {
         var token = ClaimToken.Builder.newInstance()
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1)
@@ -70,7 +69,7 @@ class AudienceValidationRuleTest {
         var token = ClaimToken.Builder.newInstance()
                 .build();
 
-        var result = new AudienceValidationRule(endpointAudience, true).checkRule(token, emptyMap());
+        var result = new AudienceValidationRule(endpointAudience, true).checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }
@@ -81,7 +80,7 @@ class AudienceValidationRuleTest {
                 .claim(AUDIENCE, List.of("fake-audience"))
                 .build();
 
-        var result = new AudienceValidationRule(endpointAudience, true).checkRule(token, emptyMap());
+        var result = new AudienceValidationRule(endpointAudience, true).checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
     }

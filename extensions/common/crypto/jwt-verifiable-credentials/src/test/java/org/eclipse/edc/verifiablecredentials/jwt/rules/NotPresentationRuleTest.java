@@ -30,25 +30,25 @@ class NotPresentationRuleTest {
 
     @Test
     void credential_succeeds() {
-        assertThat(rule.checkRule(token(Map.of("type", List.of("VerifiableCredential"))), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(token(Map.of("type", List.of("VerifiableCredential"))))).isSucceeded();
     }
 
     @Test
     void noType_succeeds() {
-        assertThat(rule.checkRule(token(Map.of("vc", Map.of())), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(token(Map.of("vc", Map.of())))).isSucceeded();
     }
 
     @Test
     void vpClaim_fails() {
-        assertThat(rule.checkRule(token(Map.of("vp", Map.of())), Map.of())).isFailed()
+        assertThat(rule.checkRule(token(Map.of("vp", Map.of())))).isFailed()
                 .detail().contains("Expected a credential, but the JWT contains a presentation.");
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "VerifiablePresentation", "EnvelopedVerifiablePresentation" })
     void presentationType_fails(String type) {
-        assertThat(rule.checkRule(token(Map.of("type", type)), Map.of())).isFailed();
-        assertThat(rule.checkRule(token(Map.of("type", List.of(type))), Map.of())).isFailed();
+        assertThat(rule.checkRule(token(Map.of("type", type)))).isFailed();
+        assertThat(rule.checkRule(token(Map.of("type", List.of(type))))).isFailed();
     }
 
     private ClaimToken token(Map<String, Object> claims) {

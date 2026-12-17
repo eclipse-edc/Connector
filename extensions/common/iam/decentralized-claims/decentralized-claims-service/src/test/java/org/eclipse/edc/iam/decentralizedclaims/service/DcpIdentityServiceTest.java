@@ -455,7 +455,7 @@ class DcpIdentityServiceTest {
                     .claim("iss", CONSUMER_DID)
                     .claim("jti", JTI)
                     .claim(PRESENTATION_TOKEN_CLAIM, jwt.getToken()).build()));
-            when(verifiedTokenRule.checkRule(any(), any())).thenReturn(success());
+            when(verifiedTokenRule.checkRule(any())).thenReturn(success());
         }
 
         @Test
@@ -465,7 +465,7 @@ class DcpIdentityServiceTest {
             var result = serviceWithRule.verifyJwtToken(PARTICIPANT_CONTEXT_ID, TestFunctions.createToken(), verificationContext());
 
             assertThat(result).isSucceeded().satisfies(ct -> assertThat(ct.getListClaim("vc")).hasSize(1));
-            verify(verifiedTokenRule).checkRule(argThat(ct -> JTI.equals(ct.getStringClaim("jti"))), any());
+            verify(verifiedTokenRule).checkRule(argThat(ct -> JTI.equals(ct.getStringClaim("jti"))));
         }
 
         @Test
@@ -503,7 +503,7 @@ class DcpIdentityServiceTest {
         @Test
         void shouldFail_whenRuleFails() {
             when(presentationRequestServiceMock.requestPresentation(any(), any(), any(), any(), isA(List.class))).thenReturn(success(List.of(validPresentation())));
-            when(verifiedTokenRule.checkRule(any(), any())).thenReturn(failure("already used"));
+            when(verifiedTokenRule.checkRule(any())).thenReturn(failure("already used"));
 
             var result = serviceWithRule.verifyJwtToken(PARTICIPANT_CONTEXT_ID, TestFunctions.createToken(), verificationContext());
 
@@ -514,7 +514,7 @@ class DcpIdentityServiceTest {
         @Test
         void shouldBeRetryable_whenRuleFailsRetryable() {
             when(presentationRequestServiceMock.requestPresentation(any(), any(), any(), any(), isA(List.class))).thenReturn(success(List.of(validPresentation())));
-            when(verifiedTokenRule.checkRule(any(), any())).thenReturn(Result.retryableFailure("database not reachable"));
+            when(verifiedTokenRule.checkRule(any())).thenReturn(Result.retryableFailure("database not reachable"));
 
             var result = serviceWithRule.verifyJwtToken(PARTICIPANT_CONTEXT_ID, TestFunctions.createToken(), verificationContext());
 
