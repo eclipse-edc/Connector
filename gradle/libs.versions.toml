@@ -38,7 +38,7 @@ rsApi = "4.0.0"
 swagger = "2.2.56"
 testcontainers = "2.0.5"
 tink = "1.24.0"
-titanium = "1.7.0"
+titanium = "2.0.0"
 wiremock = "3.13.2"
 
 [libraries]
