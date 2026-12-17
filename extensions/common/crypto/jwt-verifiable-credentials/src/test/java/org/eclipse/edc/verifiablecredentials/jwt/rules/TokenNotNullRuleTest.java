@@ -28,13 +28,13 @@ class TokenNotNullRuleTest {
 
     @Test
     void accessTokenClaimPresent() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("token", "foobartoken").build(), Map.of()))
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("token", "foobartoken").build()))
                 .isSucceeded();
     }
 
     @Test
     void accessTokenClaimEmpty() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("token", "").build(), Map.of()))
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("token", "").build()))
                 .isFailed()
                 .detail()
                 .isEqualTo("The 'token' claim is mandatory and must not be null.");
@@ -42,7 +42,7 @@ class TokenNotNullRuleTest {
 
     @Test
     void accessTokenClaimNotPresent() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().build(), Map.of()))
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().build()))
                 .isFailed()
                 .detail()
                 .isEqualTo("The 'token' claim is mandatory and must not be null.");
@@ -50,7 +50,7 @@ class TokenNotNullRuleTest {
 
     @Test
     void accessTokenClaimNotString() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("token", Map.of("foo", "bar")).build(), Map.of()))
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("token", Map.of("foo", "bar")).build()))
                 .isFailed()
                 .detail()
                 .isEqualTo("The 'token' claim is mandatory and must not be null.");

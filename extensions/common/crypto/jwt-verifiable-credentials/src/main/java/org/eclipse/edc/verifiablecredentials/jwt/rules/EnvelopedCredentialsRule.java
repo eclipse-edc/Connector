@@ -18,7 +18,6 @@ import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,7 +51,7 @@ public class EnvelopedCredentialsRule implements TokenValidationRule {
     }
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         if (!(toVerify.getClaim(VERIFIABLE_CREDENTIAL_JSON_KEY) instanceof List<?> credentials)) {
             return Result.failure("No verifiable credential found in '%s' claim".formatted(VERIFIABLE_CREDENTIAL_JSON_KEY));
         }

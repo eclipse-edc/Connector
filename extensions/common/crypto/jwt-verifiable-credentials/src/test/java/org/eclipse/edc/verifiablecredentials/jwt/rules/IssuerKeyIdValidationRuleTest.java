@@ -19,8 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.util.Map;
-
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 
 class IssuerKeyIdValidationRuleTest {
@@ -30,7 +28,7 @@ class IssuerKeyIdValidationRuleTest {
 
     @Test
     void kidBelongsToIss() {
-        assertThat(rule.checkRule(token(ISSUER, ISSUER + "#key-1"), Map.of()))
+        assertThat(rule.checkRule(token(ISSUER, ISSUER + "#key-1")))
                 .isSucceeded();
     }
 
@@ -43,14 +41,14 @@ class IssuerKeyIdValidationRuleTest {
             "did:web:issuer.example.com:path#key-1"
     })
     void kidDoesNotBelongToIss(String keyId) {
-        assertThat(rule.checkRule(token(ISSUER, keyId), Map.of()))
+        assertThat(rule.checkRule(token(ISSUER, keyId)))
                 .isFailed()
                 .detail().isEqualTo("kid header '%s' expected to correlate to 'iss' claim ('%s'), but it did not.".formatted(keyId, ISSUER));
     }
 
     @Test
     void noKid() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("iss", ISSUER).build(), Map.of()))
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("iss", ISSUER).build()))
                 .isFailed()
                 .detail().isEqualTo("kid header 'null' expected to correlate to 'iss' claim ('%s'), but it did not.".formatted(ISSUER));
     }
@@ -59,7 +57,7 @@ class IssuerKeyIdValidationRuleTest {
     void noIss() {
         var token = ClaimToken.Builder.newInstance().header("kid", "null#key-1").build();
 
-        assertThat(rule.checkRule(token, Map.of()))
+        assertThat(rule.checkRule(token))
                 .isFailed();
     }
 

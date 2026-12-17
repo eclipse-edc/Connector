@@ -33,13 +33,13 @@ class IssuerEqualsSubjectRuleTest {
     @Test
     void issSubEquals() {
         var ct = createToken("test-iss", "test-iss");
-        assertThat(rule.checkRule(ct, Map.of())).isSucceeded();
+        assertThat(rule.checkRule(ct)).isSucceeded();
     }
 
     @Test
     void issSubNotEquals() {
         var ct = createToken("test-iss", "test-sub");
-        assertThat(rule.checkRule(ct, Map.of())).isFailed()
+        assertThat(rule.checkRule(ct)).isFailed()
                 .detail()
                 .isEqualTo("The 'iss' and 'sub' claims must be non-null and identical.");
     }
@@ -47,7 +47,7 @@ class IssuerEqualsSubjectRuleTest {
     @Test
     void issSubEqualsBothNull() {
         var ct = ClaimToken.Builder.newInstance().build();
-        assertThat(rule.checkRule(ct, Map.of())).isFailed()
+        assertThat(rule.checkRule(ct)).isFailed()
                 .detail()
                 .isEqualTo("The 'iss' and 'sub' claims must be non-null and identical.");
     }
@@ -55,7 +55,7 @@ class IssuerEqualsSubjectRuleTest {
     @Test
     void issSub_issIsNull() {
         var ct = ClaimToken.Builder.newInstance().claim("sub", "test-sub").build();
-        assertThat(rule.checkRule(ct, Map.of())).isFailed()
+        assertThat(rule.checkRule(ct)).isFailed()
                 .detail()
                 .isEqualTo("The 'iss' and 'sub' claims must be non-null and identical.");
     }

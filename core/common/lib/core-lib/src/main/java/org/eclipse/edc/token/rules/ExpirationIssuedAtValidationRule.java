@@ -19,11 +19,8 @@ import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.time.Clock;
-import java.util.Map;
-
 
 /**
  * Token validation rule that checks if the token is not expired and if the "issued at" claim is valued correctly
@@ -48,7 +45,7 @@ public class ExpirationIssuedAtValidationRule implements TokenValidationRule {
     }
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         var now = clock.instant();
         var expires = toVerify.getInstantClaim(JwtRegisteredClaimNames.EXPIRATION_TIME);
         if (expires == null) {

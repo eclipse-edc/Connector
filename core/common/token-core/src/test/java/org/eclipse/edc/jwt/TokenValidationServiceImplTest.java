@@ -70,7 +70,7 @@ class TokenValidationServiceImplTest {
     void validationSuccess() throws JOSEException {
         var claims = createClaims(now);
         var ruleMock = mock(TokenValidationRule.class);
-        when(ruleMock.checkRule(any(), any())).thenReturn(Result.success());
+        when(ruleMock.checkRule(any())).thenReturn(Result.success());
         var jwt = createJwt(publicKeyId, claims, key.toPrivateKey());
 
         var result = tokenValidationService.validate(jwt, publicKeyResolver, emptyList());
@@ -88,7 +88,7 @@ class TokenValidationServiceImplTest {
     void validationSuccess_rulesReceiveHeaders() throws JOSEException {
         var claims = createClaims(now);
         var jwt = createJwt(publicKeyId, claims, key.toPrivateKey());
-        TokenValidationRule rule = (token, additional) ->
+        TokenValidationRule rule = token ->
                 publicKeyId.equals(token.getKeyId()) ? Result.success() : Result.failure("kid not available");
 
         var result = tokenValidationService.validate(jwt, publicKeyResolver, List.of(rule));
@@ -113,7 +113,7 @@ class TokenValidationServiceImplTest {
     void validationFailure_singleRuleFails() throws JOSEException {
         var claims = createClaims(now);
         var ruleMock = mock(TokenValidationRule.class);
-        when(ruleMock.checkRule(any(), any())).thenReturn(Result.failure("Rule validation failed!"));
+        when(ruleMock.checkRule(any())).thenReturn(Result.failure("Rule validation failed!"));
         var jwt = createJwt(publicKeyId, claims, key.toPrivateKey());
 
         var result = tokenValidationService.validate(jwt, publicKeyResolver, List.of(ruleMock));
@@ -129,9 +129,9 @@ class TokenValidationServiceImplTest {
         var r2 = mock(TokenValidationRule.class);
         var r3 = mock(TokenValidationRule.class);
 
-        when(r1.checkRule(any(), any())).thenReturn(Result.failure("test-failure1"));
-        when(r2.checkRule(any(), any())).thenReturn(Result.success());
-        when(r3.checkRule(any(), any())).thenReturn(Result.failure("test-failure2"));
+        when(r1.checkRule(any())).thenReturn(Result.failure("test-failure1"));
+        when(r2.checkRule(any())).thenReturn(Result.success());
+        when(r3.checkRule(any())).thenReturn(Result.failure("test-failure2"));
         var jwt = createJwt(publicKeyId, claims, key.toPrivateKey());
 
         var result = tokenValidationService.validate(jwt, publicKeyResolver, List.of(r1, r2, r3));
@@ -146,8 +146,8 @@ class TokenValidationServiceImplTest {
         var claims = createClaims(now);
         var r1 = mock(TokenValidationRule.class);
         var r2 = mock(TokenValidationRule.class);
-        when(r1.checkRule(any(), any())).thenReturn(Result.retryableFailure("DID not reachable"));
-        when(r2.checkRule(any(), any())).thenReturn(Result.success());
+        when(r1.checkRule(any())).thenReturn(Result.retryableFailure("DID not reachable"));
+        when(r2.checkRule(any())).thenReturn(Result.success());
 
         var result = tokenValidationService.validate(createJwt(publicKeyId, claims, key.toPrivateKey()), publicKeyResolver, r1, r2);
 
@@ -161,8 +161,8 @@ class TokenValidationServiceImplTest {
         var claims = createClaims(now);
         var r1 = mock(TokenValidationRule.class);
         var r2 = mock(TokenValidationRule.class);
-        when(r1.checkRule(any(), any())).thenReturn(Result.retryableFailure("DID not reachable"));
-        when(r2.checkRule(any(), any())).thenReturn(Result.failure("token expired"));
+        when(r1.checkRule(any())).thenReturn(Result.retryableFailure("DID not reachable"));
+        when(r2.checkRule(any())).thenReturn(Result.failure("token expired"));
 
         var result = tokenValidationService.validate(createJwt(publicKeyId, claims, key.toPrivateKey()), publicKeyResolver, r1, r2);
 

@@ -22,7 +22,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.eclipse.edc.verifiablecredentials.jwt.Constants.ENVELOPED_VERIFIABLE_PRESENTATION_TYPE;
@@ -37,7 +36,7 @@ import static org.eclipse.edc.verifiablecredentials.jwt.Constants.VP_CLAIM;
 public class NotPresentationRule implements TokenValidationRule {
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         if (toVerify.getClaims().containsKey(VP_CLAIM) || hasPresentationType(toVerify.getClaim(TYPE))) {
             return Result.failure("Expected a credential, but the JWT contains a presentation.");
         }

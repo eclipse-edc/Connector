@@ -17,8 +17,6 @@ package org.eclipse.edc.token.rules;
 import org.eclipse.edc.spi.iam.ClaimToken;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
-
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 
 class HasSubjectRuleTest {
@@ -27,14 +25,14 @@ class HasSubjectRuleTest {
 
     @Test
     void subjectClaimPresent() {
-        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("sub", "subject-test").build(), Map.of());
+        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("sub", "subject-test").build());
 
         assertThat(result).isSucceeded();
     }
 
     @Test
     void subjectClaimEmpty() {
-        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("sub", "").build(), Map.of());
+        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("sub", "").build());
 
         assertThat(result)
                 .isFailed()
@@ -44,7 +42,7 @@ class HasSubjectRuleTest {
 
     @Test
     void subjectClaimNotPresent() {
-        var result = rule.checkRule(ClaimToken.Builder.newInstance().build(), Map.of());
+        var result = rule.checkRule(ClaimToken.Builder.newInstance().build());
 
         assertThat(result)
                 .isFailed()

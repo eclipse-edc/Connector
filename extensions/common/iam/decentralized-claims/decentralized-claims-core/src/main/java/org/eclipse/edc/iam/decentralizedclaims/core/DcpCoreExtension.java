@@ -286,7 +286,7 @@ public class DcpCoreExtension implements ServiceExtension {
 
         TokenValidationRule verifiedTokenRule = activateJtiValidation ?
                 new JtiValidationRule(jtiValidationStore, context.getMonitor()) :
-                (toVerify, additional) -> Result.success();
+                toVerify -> Result.success();
 
         return new DcpIdentityService(secureTokenService, didConfigProvider, validationAction,
                 presentationRequestService, claimTokenFunction, credentialValidationService, verifiedTokenRule);

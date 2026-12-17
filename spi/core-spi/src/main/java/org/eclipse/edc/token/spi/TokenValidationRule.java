@@ -17,10 +17,8 @@ package org.eclipse.edc.token.spi;
 import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * Interface for token validation rules.
@@ -36,10 +34,10 @@ public interface TokenValidationRule {
      * @return the composite rule, that succeeds if there are no rules
      */
     static TokenValidationRule allOf(List<TokenValidationRule> rules) {
-        return (toVerify, additional) -> rules.stream()
-                .map(rule -> rule.checkRule(toVerify, additional))
+        return toVerify -> rules.stream()
+                .map(rule -> rule.checkRule(toVerify))
                 .reduce(Result.success(), Result::merge);
     }
 
-    Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional);
+    Result<Void> checkRule(@NotNull ClaimToken toVerify);
 }

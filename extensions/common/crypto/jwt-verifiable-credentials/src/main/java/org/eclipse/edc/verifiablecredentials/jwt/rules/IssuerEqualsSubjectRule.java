@@ -19,16 +19,14 @@ import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
 import java.util.Objects;
 
 import static org.eclipse.edc.spi.result.Result.failure;
 
 public class IssuerEqualsSubjectRule implements TokenValidationRule {
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         var iss = toVerify.getStringClaim(JwtRegisteredClaimNames.ISSUER);
         var sub = toVerify.getStringClaim(JwtRegisteredClaimNames.SUBJECT);
 

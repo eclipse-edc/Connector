@@ -113,7 +113,7 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
      * Returns the rule that accepts the token if it is a VCDM 2.0 presentation, either enveloped or not.
      */
     private TokenValidationRule isVcdm2_0presentation() {
-        return (claimToken, additional) -> {
+        return claimToken -> {
             var claims = claimToken.getClaims();
             return JwtPresentationFormat.of(claims) == CredentialFormat.VC2_0_JOSE && presentationType(claims) != null
                     ? Result.success()
@@ -125,19 +125,19 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
      * Returns the rule that validates the token as an enveloped presentation or as a VP token, depending on its type.
      */
     private TokenValidationRule presentationRule(String audience) {
-        return (claimToken, additional) -> {
+        return claimToken -> {
             warnIfUntyped(claimToken);
 
             if (ENVELOPED_VERIFIABLE_PRESENTATION_TYPE.equals(presentationType(claimToken.getClaims()))) {
                 var rules = vpValidationRules(audience);
                 rules.add(new EnvelopedPresentationsRule((presentationJwt, envelope) -> tokenValidationService.validate(presentationJwt,
                         presentationKeyResolver, List.of(envelopedPresentationRule(audience, envelope.getKeyId()))).mapEmpty()));
-                return TokenValidationRule.allOf(rules).checkRule(claimToken, additional);
+                return TokenValidationRule.allOf(rules).checkRule(claimToken);
             }
 
             // any other JWT must be a presentation, which the rules assert
             return TokenValidationRule.allOf(presentationValidationRules(audience, claimToken.getKeyId()))
-                    .checkRule(claimToken, additional);
+                    .checkRule(claimToken);
         };
     }
 
@@ -146,12 +146,12 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
      * holder, as well as the envelope.
      */
     private TokenValidationRule envelopedPresentationRule(@Nullable String audience, @Nullable String envelopeKeyId) {
-        return (claimToken, additional) -> {
+        return claimToken -> {
             warnIfUntyped(claimToken);
 
             var rules = presentationValidationRules(audience, claimToken.getKeyId());
             rules.add(new PresentationHolderKeyIdValidationRule(envelopeKeyId));
-            return TokenValidationRule.allOf(rules).checkRule(claimToken, additional);
+            return TokenValidationRule.allOf(rules).checkRule(claimToken);
         };
     }
 
@@ -160,11 +160,11 @@ public class Vcdm20JosePresentationVerifier implements CredentialVerifier {
      * VCDM 1.1 presentation, any other credential must be signed with a key of its issuer.
      */
     private TokenValidationRule credentialRule() {
-        return (claimToken, additional) -> {
+        return claimToken -> {
             List<TokenValidationRule> rules = claimToken.getClaims().containsKey(VC_CLAIM)
                     ? tokenValidationRulesRegistry.getRules(Constants.JWT_VC_TOKEN_CONTEXT)
                     : List.of(new CredentialIssuerKeyIdValidationRule(claimToken.getKeyId()));
-            return TokenValidationRule.allOf(rules).checkRule(claimToken, additional);
+            return TokenValidationRule.allOf(rules).checkRule(claimToken);
         };
     }
 

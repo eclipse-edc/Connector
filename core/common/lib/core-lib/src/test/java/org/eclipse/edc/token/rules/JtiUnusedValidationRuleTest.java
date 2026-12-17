@@ -22,7 +22,6 @@ import org.eclipse.edc.token.InMemoryJtiValidationStore;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
@@ -41,7 +40,7 @@ class JtiUnusedValidationRuleTest {
     void checkRule_whenNoJti_shouldSucceed() {
         var failingStore = mock(JtiValidationStore.class);
 
-        var result = new JtiUnusedValidationRule(failingStore, mock()).checkRule(ClaimToken.Builder.newInstance().build(), Map.of());
+        var result = new JtiUnusedValidationRule(failingStore, mock()).checkRule(ClaimToken.Builder.newInstance().build());
 
         assertThat(result).isSucceeded();
         verifyNoInteractions(failingStore);
@@ -49,7 +48,7 @@ class JtiUnusedValidationRuleTest {
 
     @Test
     void checkRule_whenUnused_shouldSucceedWithoutStoringIt() {
-        assertThat(rule.checkRule(token("test-id"), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(token("test-id"))).isSucceeded();
 
         assertThat(store.findById("test-id", false)).isNull();
     }
@@ -58,9 +57,9 @@ class JtiUnusedValidationRuleTest {
     void checkRule_whenUsed_shouldFailAndKeepEntry() {
         store.storeEntry(new JtiValidationEntry("test-id", Instant.now().plusSeconds(3600).toEpochMilli()));
 
-        assertThat(rule.checkRule(token("test-id"), Map.of())).isFailed()
+        assertThat(rule.checkRule(token("test-id"))).isFailed()
                 .detail().isEqualTo("The JWT id 'test-id' was already used.");
-        assertThat(rule.checkRule(token("test-id"), Map.of())).isFailed();
+        assertThat(rule.checkRule(token("test-id"))).isFailed();
         assertThat(store.findById("test-id", false)).isNotNull();
     }
 
@@ -68,14 +67,14 @@ class JtiUnusedValidationRuleTest {
     void checkRule_whenUsedWithoutExpiration_shouldFail() {
         store.storeEntry(new JtiValidationEntry("test-id", null));
 
-        assertThat(rule.checkRule(token("test-id"), Map.of())).isFailed();
+        assertThat(rule.checkRule(token("test-id"))).isFailed();
     }
 
     @Test
     void checkRule_whenEntryExpired_shouldSucceed() {
         store.storeEntry(new JtiValidationEntry("test-id", Instant.now().minusSeconds(10).toEpochMilli()));
 
-        assertThat(rule.checkRule(token("test-id"), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(token("test-id"))).isSucceeded();
     }
 
     @Test
@@ -83,7 +82,7 @@ class JtiUnusedValidationRuleTest {
         var failingStore = mock(JtiValidationStore.class);
         when(failingStore.findById(anyString(), anyBoolean())).thenThrow(new EdcPersistenceException("database not reachable"));
 
-        var result = new JtiUnusedValidationRule(failingStore, mock()).checkRule(token("test-id"), Map.of());
+        var result = new JtiUnusedValidationRule(failingStore, mock()).checkRule(token("test-id"));
 
         assertThat(result).isFailed();
         assertThat(result.isRetryable()).isTrue();

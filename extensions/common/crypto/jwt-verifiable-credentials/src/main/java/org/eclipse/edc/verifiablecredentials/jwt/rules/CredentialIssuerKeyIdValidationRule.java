@@ -42,7 +42,7 @@ public class CredentialIssuerKeyIdValidationRule implements TokenValidationRule 
     }
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         var issuer = issuerId(toVerify.getClaim(ISSUER_PROPERTY));
         if (issuer == null) {
             return Result.failure("Credential must have an '%s' property that is a string or an object with an '%s'.".formatted(ISSUER_PROPERTY, ID_PROPERTY));
