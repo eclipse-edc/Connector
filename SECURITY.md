@@ -9,4 +9,6 @@ Eclipse Dataspace Connector supports security updates for the following releases
 We will maintain the list of supported versions here starting from the first release
 
 ## Reporting a Vulnerability
-We recommend that in case of suspected vulnerabilities you do not use the EDC public issue tracker, but instead contact the Eclipse Security Team directly via security@eclipse.org.
+We recommend that in case of suspected vulnerabilities you do not use the EDC public issue tracker, but instead report them confidentially to the Eclipse Security Team through the [Eclipse vulnerability report tracker](https://gitlab.eclipse.org/security/vulnerability-reports/-/work_items/new?issue%5Bconfidential%5D=true).
+
+To use the tracker you need an Eclipse account, which you can create at https://accounts.eclipse.org/user/register/.
