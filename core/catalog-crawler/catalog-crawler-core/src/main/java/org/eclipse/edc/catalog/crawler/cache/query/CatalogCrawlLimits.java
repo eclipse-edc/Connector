@@ -26,13 +26,13 @@ public record CatalogCrawlLimits(
 
         @Setting(
                 description = "How deep the sub-catalogs of a node's catalog are fetched: 1 fetches the sub-catalogs of the node's catalog, 2 their sub-catalogs too, and so on. Deeper sub-catalogs are not fetched, which is logged",
-                key = "edc.catalog.cache.crawl.depth.max",
+                key = MAX_DEPTH_SETTING,
                 defaultValue = "2")
         int maxDepth,
 
         @Setting(
                 description = "The maximum number of catalogs, the node's catalog and its sub-catalogs, fetched when crawling a node. Further sub-catalogs are not fetched, which is logged",
-                key = "edc.catalog.cache.crawl.catalogs.max",
+                key = MAX_CATALOGS_SETTING,
                 defaultValue = "100")
         int maxCatalogs,
 
@@ -50,6 +50,8 @@ public record CatalogCrawlLimits(
 
 ) {
 
+    public static final String MAX_DEPTH_SETTING = "edc.catalog.cache.crawl.depth.max";
+    public static final String MAX_CATALOGS_SETTING = "edc.catalog.cache.crawl.catalogs.max";
     public static final String TIMEOUT_SETTING = "edc.catalog.cache.crawl.timeout.seconds";
 
 }
