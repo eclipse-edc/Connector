@@ -23,6 +23,7 @@ import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolRemo
 import org.eclipse.edc.connector.controlplane.services.spi.protocol.ProtocolResponse;
 import org.eclipse.edc.json.JsonMapperFactory;
 import org.eclipse.edc.jsonld.TitaniumJsonLd;
+import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.response.StatusResult;
 import org.eclipse.edc.transform.TypeTransformerRegistryImpl;
@@ -49,6 +50,8 @@ import static org.eclipse.edc.catalog.crawler.TestUtil.createCatalog;
 import static org.eclipse.edc.catalog.crawler.TestUtil.registerTransformers;
 import static org.eclipse.edc.jsonld.test.TestJsonLd.expand;
 import static org.eclipse.edc.protocol.dsp.spi.type.Dsp2025Constants.DATASPACE_PROTOCOL_HTTP_V_2025_1;
+import static org.eclipse.edc.spi.response.ResponseStatus.FATAL_ERROR;
+import static org.mockito.AdditionalMatchers.and;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -268,6 +271,51 @@ class DspCatalogFetcherTest {
     }
 
     @Test
+    void fetch_shouldSkipTheSubCatalogs_thatCannotBeFetched() {
+        var unreachable = catalogAt("unreachable", "https://example.com/unreachable");
+        var notCatalogEndpoint = catalogAt("not-a-catalog-endpoint", "https://example.com/not-a-catalog-endpoint");
+        var valid = catalogAt("valid", "https://example.com/valid");
+        var root = buildCatalog("root-catalog")
+                .dataServices(List.of(DataService.Builder.newInstance().endpointUrl(NODE_URL).build()))
+                .datasets(new ArrayList<>(List.of(unreachable, Dataset.Builder.newInstance().id("dataset").build(), notCatalogEndpoint, valid)))
+                .build();
+        serve(Map.of(NODE_URL, root, "https://example.com/valid", valid), Runnable::run);
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("dataset", "valid"));
+        verify(messageDispatcher, times(4)).dispatch(any(), any(), any(CatalogRequestMessage.class));
+        verify(monitor).warning(and(contains("2 that could not be fetched"),
+                and(contains("https://example.com/unreachable (No catalog at https://example.com/unreachable)"),
+                        contains("https://example.com/not-a-catalog-endpoint (No catalog at https://example.com/not-a-catalog-endpoint)"))));
+    }
+
+    @Test
+    void fetch_shouldKeepTheEnclosingCatalog_whenItsSubCatalogCannotBeFetched() {
+        var level2 = catalogAt("level-2", "https://example.com/level-2");
+        var level1 = catalogAt("level-1", "https://example.com/level-1", level2);
+        serve(Map.of(NODE_URL, catalogAt("root-catalog", NODE_URL, level1), "https://example.com/level-1", level1), Runnable::run);
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(catalog -> {
+                    assertThat(catalog.getDatasets()).extracting(Dataset::getId).containsExactly("level-1");
+                    assertThat(((Catalog) catalog.getDatasets().get(0)).getDatasets()).isEmpty();
+                });
+        verify(monitor).warning(contains("1 that could not be fetched: https://example.com/level-2 (No catalog at https://example.com/level-2)"));
+    }
+
+    @Test
+    void fetch_shouldFail_whenTheNodesCatalogCannotBeFetched() {
+        when(messageDispatcher.dispatch(eq(PARTICIPANT_CONTEXT_ID), eq(ProtocolResponse.class), any(CatalogRequestMessage.class)))
+                .thenReturn(completedFuture(StatusResult.failure(FATAL_ERROR, "error")));
+
+        assertThat(fetcher.fetch(PARTICIPANT_CONTEXT_ID, NODE_ID, NODE_URL, DATASPACE_PROTOCOL_HTTP_V_2025_1))
+                .failsWithin(Duration.ofSeconds(5)).withThrowableThat()
+                .havingRootCause().isInstanceOf(EdcException.class).withMessage("error");
+    }
+
+    @Test
     void fetch_shouldFail_whenTheCrawlTakesLongerThanTheTimeout() {
         when(messageDispatcher.dispatch(any(), any(), any(CatalogRequestMessage.class))).thenReturn(new CompletableFuture<>());
 
@@ -322,13 +370,18 @@ class DspCatalogFetcherTest {
     }
 
     /**
-     * Serves the catalogs by url, completing the responses on the given executor.
+     * Serves the catalogs by url, completing the responses on the given executor. The requests to the other urls fail.
      */
     private void serve(Map<String, Catalog> catalogs, Executor executor) {
         when(messageDispatcher.dispatch(eq(PARTICIPANT_CONTEXT_ID), eq(ProtocolResponse.class), any(CatalogRequestMessage.class)))
                 .thenAnswer(invocation -> {
                     var url = invocation.getArgument(2, CatalogRequestMessage.class).getCounterPartyAddress();
-                    return CompletableFuture.supplyAsync(() -> toBytes(catalogs.get(url)), executor);
+                    return CompletableFuture.supplyAsync(() -> {
+                        if (!catalogs.containsKey(url)) {
+                            throw new EdcException("No catalog at " + url);
+                        }
+                        return toBytes(catalogs.get(url));
+                    }, executor);
                 });
     }
 

@@ -29,8 +29,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -38,6 +40,8 @@ import static java.lang.String.format;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static java.util.concurrent.CompletableFuture.failedFuture;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.eclipse.edc.catalog.crawler.cache.query.CatalogCrawlLimits.MAX_CATALOGS_SETTING;
+import static org.eclipse.edc.catalog.crawler.cache.query.CatalogCrawlLimits.MAX_DEPTH_SETTING;
 import static org.eclipse.edc.catalog.crawler.cache.query.CatalogCrawlLimits.TIMEOUT_SETTING;
 import static org.eclipse.edc.federatedcatalog.util.FederatedCatalogUtil.copy;
 
@@ -49,6 +53,10 @@ import static org.eclipse.edc.federatedcatalog.util.FederatedCatalogUtil.copy;
  * The crawl of a node covers the catalogs of the node's participant, the counter-party of all its requests, as registered
  * in the target node directory. The sub-catalogs that declare another participant are not fetched: that participant can
  * be crawled as a node of its own.
+ * <p>
+ * A sub-catalog that cannot be fetched, e.g. because its endpoint is unreachable or is not a DSP catalog endpoint, is
+ * not part of the returned catalog, which is logged: the crawl of the node goes on with its other datasets and
+ * sub-catalogs. The crawl fails only when the node's catalog cannot be fetched, or when it times out.
  * <p>
  * A crawl that takes longer than {@link CatalogCrawlLimits#timeoutSeconds()} fails with a
  * {@link CatalogCrawlTimeoutException}, and no further catalog or page is requested for it.
@@ -129,7 +137,7 @@ public class DspCatalogFetcher {
             return completedFuture(catalog);
         }
 
-        var datasets = new ArrayList<Dataset>(catalog.getDatasets().stream()
+        var datasets = new ArrayList<>(catalog.getDatasets().stream()
                 .filter(dataset -> dataset.getClass().equals(Dataset.class))
                 .toList());
 
@@ -177,11 +185,21 @@ public class DspCatalogFetcher {
         var subPath = new ArrayList<>(path);
         subPath.add(url);
         return fetch(participantContextId, crawl.nodeId, url, protocol, subPath, crawl) //recurse into the sub-catalog
-                .thenApply(Optional::of);
+                .thenApply(Optional::of)
+                .exceptionally(throwable -> {
+                    if (!crawl.stopped) {
+                        crawl.failed.add(format("%s (%s)", url, causeOf(throwable).getMessage()));
+                    }
+                    return Optional.empty();
+                });
     }
 
     private static boolean isTimeout(Throwable throwable) {
-        return throwable instanceof TimeoutException || throwable instanceof CompletionException && throwable.getCause() instanceof TimeoutException;
+        return causeOf(throwable) instanceof TimeoutException;
+    }
+
+    private static Throwable causeOf(Throwable throwable) {
+        return throwable instanceof CompletionException && throwable.getCause() != null ? throwable.getCause() : throwable;
     }
 
     /**
@@ -194,6 +212,7 @@ public class DspCatalogFetcher {
         private final AtomicInteger tooDeep = new AtomicInteger();
         private final AtomicInteger tooMany = new AtomicInteger();
         private final AtomicInteger otherParticipants = new AtomicInteger();
+        private final Queue<String> failed = new ConcurrentLinkedQueue<>();
         private volatile String nodeCatalogParticipantId;
         private volatile boolean stopped;
 
@@ -216,10 +235,13 @@ public class DspCatalogFetcher {
                 skipped.add(format("%s of other participants than %s, which can be crawled as nodes of their own", otherParticipants.get(), nodeId));
             }
             if (tooDeep.get() > 0) {
-                skipped.add(format("%s deeper than %s levels (%s)", tooDeep.get(), limits.maxDepth(), "edc.catalog.cache.crawl.depth.max"));
+                skipped.add(format("%s deeper than %s levels (%s)", tooDeep.get(), limits.maxDepth(), MAX_DEPTH_SETTING));
             }
             if (tooMany.get() > 0) {
-                skipped.add(format("%s beyond the maximum of %s catalogs (%s)", tooMany.get(), limits.maxCatalogs(), "edc.catalog.cache.crawl.catalogs.max"));
+                skipped.add(format("%s beyond the maximum of %s catalogs (%s)", tooMany.get(), limits.maxCatalogs(), MAX_CATALOGS_SETTING));
+            }
+            if (!failed.isEmpty()) {
+                skipped.add(format("%s that could not be fetched: %s", failed.size(), String.join(", ", failed)));
             }
             if (!skipped.isEmpty()) {
                 monitor.warning(format("Not all the sub-catalogs of the catalog of %s were fetched: %s", nodeUrl, String.join(", ", skipped)));
