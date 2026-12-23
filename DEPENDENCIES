@@ -71,7 +71,7 @@ maven/mavencentral/com.networknt/json-schema-validator/3.0.7, Apache-2.0 AND Uni
 maven/mavencentral/com.networknt/json-schema-validator/3.0.8, Apache-2.0 AND Unicode-3.0, approved, #26454
 maven/mavencentral/com.networknt/json-schema-validator/3.0.9, Apache-2.0 AND Unicode-3.0, approved, #26454
 maven/mavencentral/com.nimbusds/nimbus-jose-jwt/10.10, Apache-2.0, approved, #31349
-maven/mavencentral/com.nimbusds/nimbus-jose-jwt/10.11.1, , restricted, clearlydefined
+maven/mavencentral/com.nimbusds/nimbus-jose-jwt/10.11.1, Apache-2.0, approved, #35017
 maven/mavencentral/com.nimbusds/nimbus-jose-jwt/10.9, Apache-2.0, approved, #28183
 maven/mavencentral/com.puppycrawl.tools/checkstyle/12.3.0, LGPL-2.1-or-later, approved, #26456
 maven/mavencentral/com.squareup.okhttp3/okhttp-dnsoverhttps/5.5.1, Apache-2.0, approved, #30480
@@ -108,7 +108,7 @@ maven/mavencentral/io.micrometer/micrometer-core/1.18.0, (Apache-2.0 AND MIT), a
 maven/mavencentral/io.micrometer/micrometer-observation/1.18.0, Apache-2.0, approved, #33690
 maven/mavencentral/io.nats/jnats/2.27.0, Apache-2.0, approved, #33686
 maven/mavencentral/io.opentelemetry.instrumentation/opentelemetry-instrumentation-annotations/2.34.0, Apache-2.0, approved, #33688
-maven/mavencentral/io.opentelemetry.proto/opentelemetry-proto/1.12.0-alpha, , restricted, clearlydefined
+maven/mavencentral/io.opentelemetry.proto/opentelemetry-proto/1.12.0-alpha, Apache-2.0, approved, #35018
 maven/mavencentral/io.opentelemetry/opentelemetry-api/1.68.0, Apache-2.0, approved, #33273
 maven/mavencentral/io.opentelemetry/opentelemetry-common/1.68.0, Apache-2.0, approved, #33274
 maven/mavencentral/io.opentelemetry/opentelemetry-context/1.68.0, Apache-2.0, approved, #33271
@@ -223,11 +223,11 @@ maven/mavencentral/org.eclipse.dataspacetck.dsp/dsp-metadata/1.0.3, Apache-2.0, 
 maven/mavencentral/org.eclipse.dataspacetck.dsp/dsp-system/1.0.3, Apache-2.0, approved, technology.dataspacetck
 maven/mavencentral/org.eclipse.dataspacetck.dsp/dsp-tck/1.0.3, Apache-2.0, approved, technology.dataspacetck
 maven/mavencentral/org.eclipse.dataspacetck.dsp/dsp-transfer-process/1.0.3, Apache-2.0, approved, technology.dataspacetck
-maven/mavencentral/org.eclipse.edc/autodoc-processor/1.0.0-SNAPSHOT, Apache-2.0, approved, technology.edc
-maven/mavencentral/org.eclipse.edc/boot/1.0.0-SNAPSHOT, Apache-2.0, approved, technology.edc
-maven/mavencentral/org.eclipse.edc/junit-base/1.0.0-SNAPSHOT, Apache-2.0, approved, technology.edc
-maven/mavencentral/org.eclipse.edc/runtime-metamodel/1.0.0-SNAPSHOT, Apache-2.0, approved, technology.edc
-maven/mavencentral/org.eclipse.edc/runtime-spi/1.0.0-SNAPSHOT, Apache-2.0, approved, technology.edc
+maven/mavencentral/org.eclipse.edc/autodoc-processor/1.1.0-SNAPSHOT, Apache-2.0, approved, technology.edc
+maven/mavencentral/org.eclipse.edc/boot/1.1.0-SNAPSHOT, Apache-2.0, approved, technology.edc
+maven/mavencentral/org.eclipse.edc/junit-base/1.1.0-SNAPSHOT, Apache-2.0, approved, technology.edc
+maven/mavencentral/org.eclipse.edc/runtime-metamodel/1.1.0-SNAPSHOT, Apache-2.0, approved, technology.edc
+maven/mavencentral/org.eclipse.edc/runtime-spi/1.1.0-SNAPSHOT, Apache-2.0, approved, technology.edc
 maven/mavencentral/org.eclipse.jetty.ee10/jetty-ee10-bom/12.0.30, EPL-2.0 OR Apache-2.0, approved, rt.jetty
 maven/mavencentral/org.eclipse.jetty.ee10/jetty-ee10-servlet/12.0.30, EPL-2.0 OR Apache-2.0, approved, rt.jetty
 maven/mavencentral/org.eclipse.jetty.ee10/jetty-ee10-servlet/12.1.16, EPL-2.0 OR Apache-2.0, approved, rt.jetty
@@ -259,9 +259,9 @@ maven/mavencentral/org.eclipse.jetty/jetty-util/12.0.30, EPL-2.0 OR Apache-2.0, 
 maven/mavencentral/org.eclipse.jetty/jetty-util/12.1.16, EPL-2.0 OR Apache-2.0, approved, rt.jetty
 maven/mavencentral/org.eclipse.jetty/jetty-xml/12.0.30, EPL-2.0 OR Apache-2.0, approved, rt.jetty
 maven/mavencentral/org.eclipse.parsson/parsson/1.1.9, EPL-2.0, approved, ee4j.parsson
-maven/mavencentral/org.flywaydb/flyway-core/13.14.0, , restricted, clearlydefined
-maven/mavencentral/org.flywaydb/flyway-database-cockroachdb/13.14.0, , restricted, clearlydefined
-maven/mavencentral/org.flywaydb/flyway-database-postgresql/13.14.0, , restricted, clearlydefined
+maven/mavencentral/org.flywaydb/flyway-core/13.14.0, Apache-2.0, approved, #35015
+maven/mavencentral/org.flywaydb/flyway-database-cockroachdb/13.14.0, Apache-2.0, approved, #35019
+maven/mavencentral/org.flywaydb/flyway-database-postgresql/13.14.0, Apache-2.0, approved, #35016
 maven/mavencentral/org.glassfish.hk2.external/aopalliance-repackaged/4.0.3, EPL-2.0 OR GPL-2.0-only with Classpath-exception-2.0, approved, ee4j.glassfish
 maven/mavencentral/org.glassfish.hk2/hk2-api/4.0.3, EPL-2.0 OR GPL-2.0-only with Classpath-exception-2.0, approved, ee4j.glassfish
 maven/mavencentral/org.glassfish.hk2/hk2-locator/4.0.3, EPL-2.0 OR GPL-2.0-only with Classpath-exception-2.0, approved, ee4j.glassfish
