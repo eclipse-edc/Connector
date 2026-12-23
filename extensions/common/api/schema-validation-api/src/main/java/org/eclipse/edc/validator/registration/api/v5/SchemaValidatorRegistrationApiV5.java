@@ -29,7 +29,8 @@ import org.eclipse.edc.api.management.schema.ManagementApiJsonSchema;
 
 @OpenAPIDefinition(info = @Info(version = "v5", title = "Schema Validator Registration API",
         description = "Endpoints to dynamically configure custom JSON schema validation for management API request bodies. " +
-                "The referenced schema must be available to the connector, typically cached as a JSON_SCHEMA document via the document cache."))
+                "The referenced schema must be available to the connector, typically cached as a JSON_SCHEMA document via the document cache. " +
+                "Only JSON schemas of the draft 2019-09 dialect ('https://json-schema.org/draft/2019-09/schema') are supported."))
 @Tag(name = "Schema Validator Registration v5")
 public interface SchemaValidatorRegistrationApiV5 {
 
@@ -59,7 +60,7 @@ public interface SchemaValidatorRegistrationApiV5 {
             responses = {
                     @ApiResponse(responseCode = "200", description = "The created registration",
                             content = @Content(schema = @Schema(ref = ManagementApiJsonSchema.V4.ID_RESPONSE))),
-                    @ApiResponse(responseCode = "400", description = "Request body was malformed, or the referenced schema is not cached",
+                    @ApiResponse(responseCode = "400", description = "Request body was malformed, or the referenced schema is not cached or cannot be loaded (e.g. unsupported dialect)",
                             content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json")),
                     @ApiResponse(responseCode = "401", description = "The request could not be completed, because either the authentication was missing or was not valid.",
                             content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json"))
@@ -70,7 +71,7 @@ public interface SchemaValidatorRegistrationApiV5 {
             requestBody = @RequestBody(content = @Content(schema = @Schema(ref = ManagementApiJsonSchema.V5.SCHEMA_VALIDATOR_REGISTRATION), mediaType = "application/json")),
             responses = {
                     @ApiResponse(responseCode = "204", description = "The registration was updated"),
-                    @ApiResponse(responseCode = "400", description = "Request body was malformed, or the referenced schema is not cached",
+                    @ApiResponse(responseCode = "400", description = "Request body was malformed, or the referenced schema is not cached or cannot be loaded (e.g. unsupported dialect)",
                             content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json")),
                     @ApiResponse(responseCode = "401", description = "The request could not be completed, because either the authentication was missing or was not valid.",
                             content = @Content(array = @ArraySchema(schema = @Schema(ref = ManagementApiJsonSchema.V4.API_ERROR)), mediaType = "application/json")),

@@ -16,6 +16,7 @@ package org.eclipse.edc.validator.registration;
 
 import jakarta.json.Json;
 import jakarta.json.JsonObject;
+import org.eclipse.edc.spi.result.ServiceFailure;
 import org.eclipse.edc.validator.registration.spi.SchemaValidatorFactory;
 import org.eclipse.edc.validator.registration.spi.SchemaValidatorRegistration;
 import org.eclipse.edc.validator.registration.spi.store.SchemaValidatorRegistrationStore;
@@ -63,6 +64,26 @@ class DynamicSchemaValidatorRegistrarTest {
         registrar.ensureRegistered("v5", "Asset");
 
         verify(registry, times(1)).register(eq("v5:Asset"), any());
+    }
+
+    @Test
+    void verifyLoadable_succeeds_whenSchemaCanBeLoaded() {
+        when(factory.validatorFor("https://example.com/schema.json")).thenReturn(input -> ValidationResult.success());
+
+        var result = registrar.verifyLoadable("https://example.com/schema.json");
+
+        assertThat(result.succeeded()).isTrue();
+    }
+
+    @Test
+    void verifyLoadable_returnsBadRequest_whenSchemaCannotBeLoaded() {
+        when(factory.validatorFor("https://example.com/schema.json")).thenThrow(new RuntimeException("Unknown dialect"));
+
+        var result = registrar.verifyLoadable("https://example.com/schema.json");
+
+        assertThat(result.failed()).isTrue();
+        assertThat(result.reason()).isEqualTo(ServiceFailure.Reason.BAD_REQUEST);
+        assertThat(result.getFailureDetail()).contains("https://example.com/schema.json").contains("Unknown dialect");
     }
 
     @Test

@@ -17,10 +17,13 @@ package org.eclipse.edc.validator.registration;
 import org.eclipse.edc.document.cache.spi.CachedDocument;
 import org.eclipse.edc.document.cache.spi.CachedDocumentType;
 import org.eclipse.edc.document.cache.spi.store.CachedDocumentStore;
+import org.eclipse.edc.spi.result.ServiceFailure;
+import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.spi.result.StoreResult;
 import org.eclipse.edc.transaction.spi.NoopTransactionContext;
 import org.eclipse.edc.validator.registration.spi.SchemaValidatorRegistration;
 import org.eclipse.edc.validator.registration.spi.store.SchemaValidatorRegistrationStore;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -41,6 +44,11 @@ class SchemaValidatorRegistrationServiceImplTest {
             new NoopTransactionContext(), store, cachedDocumentStore, registrar);
 
     private static final String SCHEMA = "https://example.com/schema/asset.json";
+
+    @BeforeEach
+    void setUp() {
+        when(registrar.verifyLoadable(any())).thenReturn(ServiceResult.success());
+    }
 
     private SchemaValidatorRegistration registration() {
         return SchemaValidatorRegistration.Builder.newInstance()
@@ -84,6 +92,19 @@ class SchemaValidatorRegistrationServiceImplTest {
     }
 
     @Test
+    void create_whenSchemaCannotBeLoaded_returnsBadRequest() {
+        when(cachedDocumentStore.findByUrl(SCHEMA)).thenReturn(schemaDocument(CachedDocumentType.JSON_SCHEMA));
+        when(registrar.verifyLoadable(SCHEMA)).thenReturn(ServiceResult.badRequest("cannot be loaded"));
+
+        var result = service.create(registration());
+
+        assertThat(result.failed()).isTrue();
+        assertThat(result.reason()).isEqualTo(ServiceFailure.Reason.BAD_REQUEST);
+        verify(store, never()).create(any());
+        verify(registrar, never()).ensureRegistered(any(), any());
+    }
+
+    @Test
     void create_stripsSchemaFragment_whenCheckingCache() {
         var withFragment = SchemaValidatorRegistration.Builder.newInstance()
                 .version("v5").validatedType("PolicyDefinition")
@@ -112,6 +133,21 @@ class SchemaValidatorRegistrationServiceImplTest {
         assertThat(result.succeeded()).isTrue();
         verify(registrar).evict("https://example.com/schema/old.json");
         verify(registrar).ensureRegistered("v5", "Asset");
+    }
+
+    @Test
+    void update_whenSchemaCannotBeLoaded_returnsBadRequest() {
+        var updated = registration().toBuilder().id("id1").build();
+        when(cachedDocumentStore.findByUrl(SCHEMA)).thenReturn(schemaDocument(CachedDocumentType.JSON_SCHEMA));
+        when(registrar.verifyLoadable(SCHEMA)).thenReturn(ServiceResult.badRequest("cannot be loaded"));
+
+        var result = service.update(updated);
+
+        assertThat(result.failed()).isTrue();
+        assertThat(result.reason()).isEqualTo(ServiceFailure.Reason.BAD_REQUEST);
+        verify(store, never()).update(any());
+        verify(registrar, never()).evict(any());
+        verify(registrar, never()).ensureRegistered(any(), any());
     }
 
     @Test
