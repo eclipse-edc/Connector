@@ -4835,7 +4835,7 @@ paths:
                 $ref: "#/components/schemas/id-response-schema"
         "400":
           description: "Request body was malformed, or the referenced schema is not\
-            \ cached"
+            \ cached or cannot be loaded (e.g. unsupported dialect)"
           content:
             application/json:
               schema:
@@ -4912,7 +4912,7 @@ paths:
           description: The registration was updated
         "400":
           description: "Request body was malformed, or the referenced schema is not\
-            \ cached"
+            \ cached or cannot be loaded (e.g. unsupported dialect)"
           content:
             application/json:
               schema:
