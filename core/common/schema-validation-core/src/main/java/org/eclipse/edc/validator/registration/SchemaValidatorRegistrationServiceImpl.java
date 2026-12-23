@@ -58,6 +58,7 @@ public class SchemaValidatorRegistrationServiceImpl implements SchemaValidatorRe
     @Override
     public @NotNull ServiceResult<SchemaValidatorRegistration> create(SchemaValidatorRegistration registration) {
         return transactionContext.execute(() -> schemaAvailable(registration.getSchema())
+                .compose(v -> registrar.verifyLoadable(registration.getSchema()))
                 .compose(v -> ServiceResult.from(store.create(registration)))
                 .onSuccess(this::register));
     }
@@ -65,6 +66,7 @@ public class SchemaValidatorRegistrationServiceImpl implements SchemaValidatorRe
     @Override
     public @NotNull ServiceResult<SchemaValidatorRegistration> update(SchemaValidatorRegistration registration) {
         return transactionContext.execute(() -> schemaAvailable(registration.getSchema())
+                .compose(v -> registrar.verifyLoadable(registration.getSchema()))
                 .compose(v -> {
                     var existing = store.findById(registration.getId());
                     return ServiceResult.from(store.update(registration))

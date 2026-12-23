@@ -53,6 +53,7 @@ import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.test.e2e.managementapi.v5.TestFunction.PARTICIPANT_CONTEXT_ID;
 import static org.eclipse.edc.test.e2e.managementapi.v5.TestFunction.createParticipant;
 import static org.eclipse.edc.test.e2e.managementapi.v5.TestFunction.jsonLdContext;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesRegex;
 
@@ -133,6 +134,32 @@ public class SchemaValidatorRegistrationApiV5EndToEndTest {
                     .then()
                     .log().ifValidationFails()
                     .statusCode(400);
+        }
+
+        @Test
+        void create_whenSchemaDialectNotSupported_returnsBadRequest(ManagementEndToEndV5TestContext context, CachedDocumentService cacheService) {
+            var schemaId = "https://example.com/schema/unsupported-dialect.json";
+            var content = createObjectBuilder()
+                    .add("$schema", "https://json-schema.org/draft/2020-12/schema")
+                    .add("$id", schemaId)
+                    .add("type", "object")
+                    .build();
+            var document = CachedDocument.Builder.newInstance()
+                    .url(schemaId)
+                    .content(content.toString())
+                    .type(CachedDocumentType.JSON_SCHEMA)
+                    .pullStrategy(PullStrategy.NEVER)
+                    .build();
+            cacheService.create(document).orElseThrow(f -> new AssertionError(f.getFailureDetail()));
+
+            context.baseRequest(adminToken)
+                    .body(registrationBody("v5", "CustomType", schemaId).toString())
+                    .contentType(JSON)
+                    .post("/v5/schemavalidators")
+                    .then()
+                    .log().ifValidationFails()
+                    .statusCode(400)
+                    .body("[0].message", containsString("cannot be loaded"));
         }
 
         @Test

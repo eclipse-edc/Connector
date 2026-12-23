@@ -16,6 +16,7 @@ package org.eclipse.edc.validator.registration;
 
 import jakarta.json.JsonObject;
 import jakarta.json.JsonString;
+import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.validator.registration.spi.SchemaValidatorFactory;
 import org.eclipse.edc.validator.registration.spi.SchemaValidatorRegistration;
 import org.eclipse.edc.validator.registration.spi.store.SchemaValidatorRegistrationStore;
@@ -68,6 +69,23 @@ public class DynamicSchemaValidatorRegistrar {
      */
     public void evict(String schemaId) {
         validatorCache.remove(schemaId);
+    }
+
+    /**
+     * Verifies that the schema with the given {@code $id} can be loaded by the {@link SchemaValidatorFactory} (e.g. its
+     * dialect is supported and the schema itself is valid), so that a misconfigured schema is reported when the
+     * registration is made rather than at validation time.
+     *
+     * @param schemaId the absolute schema {@code $id}/URL, optionally with a fragment.
+     * @return success if the schema can be loaded, bad request otherwise.
+     */
+    public ServiceResult<Void> verifyLoadable(String schemaId) {
+        try {
+            factory.validatorFor(schemaId);
+            return ServiceResult.success();
+        } catch (Exception e) {
+            return ServiceResult.badRequest("The schema '%s' cannot be loaded: %s".formatted(schemaId, e.getMessage()));
+        }
     }
 
     private Validator<JsonObject> dynamicValidatorFor(String version, String validatedType) {
