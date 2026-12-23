@@ -25,7 +25,6 @@ import java.time.temporal.ChronoUnit;
 import static com.nimbusds.jwt.JWTClaimNames.EXPIRATION_TIME;
 import static com.nimbusds.jwt.JWTClaimNames.ISSUED_AT;
 import static java.time.ZoneOffset.UTC;
-import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ExpirationIssuedAtValidationRuleTest {
@@ -40,7 +39,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(EXPIRATION_TIME, now.plusSeconds(600).getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }
@@ -51,7 +50,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(EXPIRATION_TIME, now.minusSeconds(10).getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1)
@@ -63,7 +62,7 @@ class ExpirationIssuedAtValidationRuleTest {
         var r = new ExpirationIssuedAtValidationRule(clock, 0, true);
         var token = ClaimToken.Builder.newInstance().build();
 
-        var result = r.checkRule(token, emptyMap());
+        var result = r.checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }
@@ -75,7 +74,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(ISSUED_AT, now.getEpochSecond())
                 .build();
 
-        var result = r.checkRule(token, emptyMap());
+        var result = r.checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }
@@ -85,7 +84,7 @@ class ExpirationIssuedAtValidationRuleTest {
         var r = new ExpirationIssuedAtValidationRule(clock, 0, false);
         var token = ClaimToken.Builder.newInstance().build();
 
-        var result = r.checkRule(token, emptyMap());
+        var result = r.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1)
@@ -99,7 +98,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(ISSUED_AT, now.plusSeconds(65).getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1).contains("Issued at (iat) claim is after expiration time (exp) claim in token");
@@ -112,7 +111,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(ISSUED_AT, now.plusSeconds(10).getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1).contains("Current date/time before issued at (iat) claim in token");
@@ -127,7 +126,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(ISSUED_AT, now.plusSeconds(10).getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1).contains("Current date/time before issued at (iat) claim in token");
@@ -142,7 +141,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(ISSUED_AT, now.plusSeconds(10).getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }
@@ -169,7 +168,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(ISSUED_AT, expiresAt.getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1).contains("Current date/time before issued at (iat) claim in token");
@@ -197,7 +196,7 @@ class ExpirationIssuedAtValidationRuleTest {
                 .claim(ISSUED_AT, issuedAt.getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }

@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.util.Map;
 import java.util.function.BiFunction;
 
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
@@ -48,7 +47,7 @@ class EnvelopedPresentationsRuleTest {
     void shouldSucceed_whenPresentationIsValid() {
         var envelope = envelope(CONTENT_TYPE + "jwt1");
 
-        var result = rule.checkRule(envelope, Map.of());
+        var result = rule.checkRule(envelope);
 
         assertThat(result).isSucceeded();
         verify(presentationVerifier).apply("jwt1", envelope);
@@ -58,7 +57,7 @@ class EnvelopedPresentationsRuleTest {
     void shouldVerifyEveryPresentation_whenEnvelopeContainsMany() {
         var envelope = envelope(CONTENT_TYPE + "jwt1;" + CONTENT_TYPE + "jwt2");
 
-        var result = rule.checkRule(envelope, Map.of());
+        var result = rule.checkRule(envelope);
 
         assertThat(result).isSucceeded();
         verify(presentationVerifier).apply("jwt1", envelope);
@@ -70,7 +69,7 @@ class EnvelopedPresentationsRuleTest {
         when(presentationVerifier.apply(eq("jwt1"), any())).thenReturn(Result.failure("invalid-1"));
         var envelope = envelope(CONTENT_TYPE + "jwt1;" + CONTENT_TYPE + "jwt2");
 
-        var result = rule.checkRule(envelope, Map.of());
+        var result = rule.checkRule(envelope);
 
         assertThat(result).isFailed().detail().contains("invalid-1");
         verify(presentationVerifier).apply("jwt2", envelope);
@@ -78,7 +77,7 @@ class EnvelopedPresentationsRuleTest {
 
     @Test
     void shouldFail_whenIdIsMissing() {
-        var result = rule.checkRule(ClaimToken.Builder.newInstance().build(), Map.of());
+        var result = rule.checkRule(ClaimToken.Builder.newInstance().build());
 
         assertThat(result).isFailed().detail().isEqualTo("No enveloped presentation found in 'id' claim");
         verifyNoInteractions(presentationVerifier);
@@ -86,7 +85,7 @@ class EnvelopedPresentationsRuleTest {
 
     @Test
     void shouldFail_whenIdIsNotString() {
-        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("id", 12345).build(), Map.of());
+        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("id", 12345).build());
 
         assertThat(result).isFailed().detail().isEqualTo("No enveloped presentation found in 'id' claim");
         verifyNoInteractions(presentationVerifier);
@@ -95,7 +94,7 @@ class EnvelopedPresentationsRuleTest {
     @ParameterizedTest
     @ValueSource(strings = { "jwt1", "data:application/vc+jwt,jwt1", "data:application/vp+jwt;jwt1", "", ";", ";;" })
     void shouldFail_whenEnvelopeHasIncorrectPrefix(String id) {
-        var result = rule.checkRule(envelope(id), Map.of());
+        var result = rule.checkRule(envelope(id));
 
         assertThat(result).isFailed().detail()
                 .isEqualTo("Incorrect presentation envelope. Must start with 'data:application/vp+jwt,' but it did not.");
@@ -106,7 +105,7 @@ class EnvelopedPresentationsRuleTest {
     void shouldFail_whenEnvelopeHasTrailingSeparator() {
         when(presentationVerifier.apply(any(), any())).thenReturn(Result.success());
 
-        var result = rule.checkRule(envelope(CONTENT_TYPE + "jwt1;"), Map.of());
+        var result = rule.checkRule(envelope(CONTENT_TYPE + "jwt1;"));
 
         assertThat(result).isFailed().detail()
                 .isEqualTo("Incorrect presentation envelope. Must start with 'data:application/vp+jwt,' but it did not.");

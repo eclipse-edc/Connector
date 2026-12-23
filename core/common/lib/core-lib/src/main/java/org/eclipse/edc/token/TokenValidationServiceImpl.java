@@ -35,7 +35,6 @@ public class TokenValidationServiceImpl implements TokenValidationService {
     @Override
     public Result<ClaimToken> validate(TokenRepresentation tokenRepresentation, PublicKeyResolver publicKeyResolver, List<TokenValidationRule> rules) {
         var token = tokenRepresentation.getToken();
-        var additional = tokenRepresentation.getAdditional();
         try {
             var signedJwt = SignedJWT.parse(token);
 
@@ -54,7 +53,7 @@ public class TokenValidationServiceImpl implements TokenValidationService {
 
             // allOf merges the rule results: the failure stays retryable when every failed rule could not be checked
             // (e.g. the DID document was not reachable), and may pass later
-            var rulesResult = TokenValidationRule.allOf(rules).checkRule(claimToken, additional);
+            var rulesResult = TokenValidationRule.allOf(rules).checkRule(claimToken);
             if (rulesResult.failed()) {
                 return rulesResult.mapFailure();
             }

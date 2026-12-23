@@ -28,12 +28,12 @@ class SubJwkIsNullRuleTest {
 
     @Test
     void subJwkIsNull() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().build(), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().build())).isSucceeded();
     }
 
     @Test
     void subJwkIsEmpty() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("sub_jwk", "").build(), Map.of()))
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("sub_jwk", "").build()))
                 .isFailed()
                 .detail()
                 .isEqualTo("The 'sub_jwk' claim must not be present.");
@@ -41,7 +41,7 @@ class SubJwkIsNullRuleTest {
 
     @Test
     void subJwkIsPresent() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("sub_jwk", "foobar").build(), Map.of()))
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("sub_jwk", "foobar").build()))
                 .isFailed()
                 .detail()
                 .isEqualTo("The 'sub_jwk' claim must not be present.");
@@ -49,7 +49,7 @@ class SubJwkIsNullRuleTest {
 
     @Test
     void subJwkIsJsonObject() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("sub_jwk", Map.of("kty", "OKP")).build(), Map.of()))
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("sub_jwk", Map.of("kty", "OKP")).build()))
                 .isFailed()
                 .detail()
                 .isEqualTo("The 'sub_jwk' claim must not be present.");

@@ -27,7 +27,7 @@ class IssuerEqualsValidationRuleTest {
         var token = createToken("issuer-a");
 
         var rule = new IssuerEqualsValidationRule("issuer-a");
-        var result = rule.checkRule(token, null);
+        var result = rule.checkRule(token);
 
         assertTrue(result.succeeded());
     }
@@ -37,7 +37,7 @@ class IssuerEqualsValidationRuleTest {
         var token = createToken("issuer-b");
 
         var rule = new IssuerEqualsValidationRule("issuer-a");
-        var result = rule.checkRule(token, null);
+        var result = rule.checkRule(token);
 
         assertFalse(result.succeeded());
         // failure message contains mismatch details
@@ -49,7 +49,7 @@ class IssuerEqualsValidationRuleTest {
         var token = createToken(null);
 
         var rule = new IssuerEqualsValidationRule("issuer-a");
-        var result = rule.checkRule(token, null);
+        var result = rule.checkRule(token);
 
         assertFalse(result.succeeded());
     }
@@ -59,7 +59,7 @@ class IssuerEqualsValidationRuleTest {
         var token = createToken(null);
 
         var rule = new IssuerEqualsValidationRule(null);
-        var result = rule.checkRule(token, null);
+        var result = rule.checkRule(token);
 
         assertTrue(result.succeeded());
     }

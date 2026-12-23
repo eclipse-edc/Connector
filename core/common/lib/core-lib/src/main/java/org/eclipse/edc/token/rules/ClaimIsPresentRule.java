@@ -18,9 +18,6 @@ import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.Map;
 
 /**
  * Asserts that a claim is present on the token.
@@ -28,7 +25,7 @@ import java.util.Map;
 public record ClaimIsPresentRule(String claim) implements TokenValidationRule {
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         return toVerify.getClaim(claim) == null
                 ? Result.failure("Required claim '%s' not present on the token".formatted(claim))
                 : Result.success();

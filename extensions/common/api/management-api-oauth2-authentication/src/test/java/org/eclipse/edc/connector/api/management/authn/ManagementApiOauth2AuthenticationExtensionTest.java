@@ -82,7 +82,7 @@ class ManagementApiOauth2AuthenticationExtensionTest {
     }
 
     private boolean isValid(List<TokenValidationRule> rules, ClaimToken token) {
-        return rules.stream().allMatch(rule -> rule.checkRule(token, null).succeeded());
+        return rules.stream().allMatch(rule -> rule.checkRule(token).succeeded());
     }
 
     private ClaimToken token(List<String> audience) {

@@ -45,7 +45,7 @@ public class PresentationHolderKeyIdValidationRule implements TokenValidationRul
     }
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         var holder = holderId(toVerify.getClaim(HOLDER_PROPERTY));
         if (holder == null) {
             return Result.failure("Presentation must have a '%s' property that is a string or an object with an '%s'.".formatted(HOLDER_PROPERTY, ID_PROPERTY));

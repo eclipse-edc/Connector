@@ -19,11 +19,8 @@ import org.eclipse.edc.spi.iam.ClaimToken;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.token.spi.TokenValidationRule;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.time.Clock;
-import java.util.Map;
-
 
 /**
  * Token validation rule that checks if the "not before" claim is valid
@@ -47,7 +44,7 @@ public class NotBeforeValidationRule implements TokenValidationRule {
     }
 
     @Override
-    public Result<Void> checkRule(@NotNull ClaimToken toVerify, @Nullable Map<String, Object> additional) {
+    public Result<Void> checkRule(@NotNull ClaimToken toVerify) {
         var now = clock.instant();
         var leewayNow = now.plusSeconds(notBeforeLeeway);
         var notBefore = toVerify.getInstantClaim(JwtRegisteredClaimNames.NOT_BEFORE);

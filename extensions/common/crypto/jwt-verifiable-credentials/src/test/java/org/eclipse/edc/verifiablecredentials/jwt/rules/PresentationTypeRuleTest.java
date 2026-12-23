@@ -28,23 +28,23 @@ class PresentationTypeRuleTest {
 
     @Test
     void typeString_matches() {
-        assertThat(rule.checkRule(token(Map.of("type", "VerifiablePresentation")), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(token(Map.of("type", "VerifiablePresentation")))).isSucceeded();
     }
 
     @Test
     void typeList_matches() {
-        assertThat(rule.checkRule(token(Map.of("type", List.of("VerifiablePresentation", "ExamplePresentation"))), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(token(Map.of("type", List.of("VerifiablePresentation", "ExamplePresentation"))))).isSucceeded();
     }
 
     @Test
     void noType_fails() {
-        assertThat(rule.checkRule(token(Map.of()), Map.of())).isFailed()
+        assertThat(rule.checkRule(token(Map.of()))).isFailed()
                 .detail().contains("missing the 'type' claim");
     }
 
     @Test
     void otherType_fails() {
-        assertThat(rule.checkRule(token(Map.of("type", List.of("EnvelopedVerifiablePresentation"))), Map.of())).isFailed()
+        assertThat(rule.checkRule(token(Map.of("type", List.of("EnvelopedVerifiablePresentation"))))).isFailed()
                 .detail().contains("expected type 'VerifiablePresentation'");
     }
 

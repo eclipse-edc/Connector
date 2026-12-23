@@ -24,7 +24,6 @@ import java.time.temporal.ChronoUnit;
 
 import static com.nimbusds.jwt.JWTClaimNames.NOT_BEFORE;
 import static java.time.ZoneOffset.UTC;
-import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class NotBeforeValidationRuleTest {
@@ -40,7 +39,7 @@ class NotBeforeValidationRuleTest {
                 .claim(NOT_BEFORE, now.plusSeconds(notBeforeLeeway).getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }
@@ -51,7 +50,7 @@ class NotBeforeValidationRuleTest {
                 .claim(NOT_BEFORE, now.plusSeconds(notBeforeLeeway + 1).getEpochSecond())
                 .build();
 
-        var result = rule.checkRule(token, emptyMap());
+        var result = rule.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1)
@@ -63,7 +62,7 @@ class NotBeforeValidationRuleTest {
         var r = new NotBeforeValidationRule(clock, notBeforeLeeway, false);
         var token = ClaimToken.Builder.newInstance().build();
 
-        var result = r.checkRule(token, emptyMap());
+        var result = r.checkRule(token);
 
         assertThat(result.succeeded()).isFalse();
         assertThat(result.getFailureMessages()).hasSize(1)
@@ -75,7 +74,7 @@ class NotBeforeValidationRuleTest {
         var r = new NotBeforeValidationRule(clock, notBeforeLeeway, true);
         var token = ClaimToken.Builder.newInstance().build();
 
-        var result = r.checkRule(token, emptyMap());
+        var result = r.checkRule(token);
 
         assertThat(result.succeeded()).isTrue();
     }

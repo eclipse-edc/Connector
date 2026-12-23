@@ -27,14 +27,14 @@ class ClaimIsPresentRuleTest {
     void shouldSucceed_whenClaimIsPresent() {
         var token = ClaimToken.Builder.newInstance().claim("scope", "signaling:dataflow").build();
 
-        assertThat(rule.checkRule(token, null).succeeded()).isTrue();
+        assertThat(rule.checkRule(token).succeeded()).isTrue();
     }
 
     @Test
     void shouldFail_whenClaimIsAbsent() {
         var token = ClaimToken.Builder.newInstance().claim("sub", "a-sub").build();
 
-        var result = rule.checkRule(token, null);
+        var result = rule.checkRule(token);
 
         assertThat(result.failed()).isTrue();
         assertThat(result.getFailureDetail()).contains("scope");

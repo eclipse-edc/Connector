@@ -22,7 +22,6 @@ import org.eclipse.edc.spi.result.StoreResult;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
@@ -43,7 +42,7 @@ class JtiValidationRuleTest {
         var expiration = Instant.now().plusSeconds(3600).getEpochSecond();
         when(store.storeEntry(any())).thenReturn(StoreResult.success());
 
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").claim("exp", expiration).build(), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").claim("exp", expiration).build())).isSucceeded();
 
         verify(store).storeEntry(new JtiValidationEntry("test-id", expiration * 1000));
         // looking the entry up before storing it would let a concurrent replay pass
@@ -54,7 +53,7 @@ class JtiValidationRuleTest {
     void checkRule_whenTokenHasNoExpiration_shouldStoreEntryThatNeverExpires() {
         when(store.storeEntry(any())).thenReturn(StoreResult.success());
 
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").build(), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").build())).isSucceeded();
 
         verify(store).storeEntry(new JtiValidationEntry("test-id", null));
     }
@@ -63,7 +62,7 @@ class JtiValidationRuleTest {
     void checkRule_whenAlreadyUsed_shouldFail() {
         when(store.storeEntry(any())).thenReturn(StoreResult.alreadyExists("foobar"));
 
-        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").build(), Map.of());
+        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").build());
         assertThat(result.isRetryable()).isFalse();
         assertThat(result).isFailed()
                 .detail().isEqualTo("The JWT id 'test-id' was already used.");
@@ -75,7 +74,7 @@ class JtiValidationRuleTest {
     void checkRule_whenStoreFails_shouldFail() {
         when(store.storeEntry(any())).thenReturn(StoreResult.generalError("foobar"));
 
-        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").build(), Map.of());
+        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").build());
         assertThat(result.isRetryable()).isTrue();
         assertThat(result).isFailed()
                 .detail().isEqualTo("foobar");
@@ -85,7 +84,7 @@ class JtiValidationRuleTest {
     void checkRule_whenStoreThrows_shouldFailRetryable() {
         when(store.storeEntry(any())).thenThrow(new EdcPersistenceException("database not reachable"));
 
-        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").build(), Map.of());
+        var result = rule.checkRule(ClaimToken.Builder.newInstance().claim("jti", "test-id").build());
         assertThat(result.isRetryable()).isTrue();
         assertThat(result).isFailed()
                 .detail().isEqualTo("database not reachable");
@@ -93,7 +92,7 @@ class JtiValidationRuleTest {
 
     @Test
     void checkRule_whenClaimTokenNoJti() {
-        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().build(), Map.of())).isSucceeded();
+        assertThat(rule.checkRule(ClaimToken.Builder.newInstance().build())).isSucceeded();
         verifyNoInteractions(store);
     }
 }

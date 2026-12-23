@@ -80,7 +80,7 @@ public class DcpIdentityService implements IdentityService {
                               ClaimTokenCreatorFunction claimTokenCreatorFunction,
                               VerifiableCredentialValidationService verifiableCredentialValidationService) {
         this(secureTokenService, didResolver, tokenValidationAction, presentationRequestService, claimTokenCreatorFunction,
-                verifiableCredentialValidationService, (toVerify, additional) -> success());
+                verifiableCredentialValidationService, toVerify -> success());
     }
 
     /**
@@ -180,7 +180,7 @@ public class DcpIdentityService implements IdentityService {
                             .toList();
                     return claimTokenCreatorFunction.apply(credentials);
                 })
-                .compose(verifiedClaims -> verifiedTokenRule.checkRule(claimToken, null).map(u -> verifiedClaims));
+                .compose(verifiedClaims -> verifiedTokenRule.checkRule(claimToken).map(u -> verifiedClaims));
     }
 
     /**
