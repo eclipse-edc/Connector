@@ -109,7 +109,7 @@ nats = { module = "io.nats:jnats", version = "2.27.0" }
 
 dcp-tck = { module = "org.eclipse.dataspacetck.dcp:dcp-tck", version = "1.2.2" }
 dsp-tck = { module = "org.eclipse.dataspacetck.dsp:dsp-tck", version = "1.0.3" }
-dps-tck = { module = "org.eclipse.dataspacetck.dps:dps-tck", version = "1.3.3" }
+dps-tck = { module = "org.eclipse.dataspacetck.dps:dps-tck", version = "1.3.4" }
 
 [bundles]
 jackson = ["jackson-annotations", "jackson-databind"]
