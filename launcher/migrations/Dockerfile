@@ -19,7 +19,7 @@
 # Flyway: the command line, the PostgreSQL support and what these need to start. The rest of the distribution are the
 # drivers and the SDKs of every other supported database. The JARs are the same for every platform, so this stage runs
 # on the platform of the build and an image for another platform is built without emulation.
-FROM --platform=$BUILDPLATFORM flyway/flyway:13.14.0-alpine AS flyway
+FROM --platform=$BUILDPLATFORM flyway/flyway:13.15.0-alpine AS flyway
 
 # the component whose migration scripts the image contains, e.g. controlplane
 ARG COMPONENT
